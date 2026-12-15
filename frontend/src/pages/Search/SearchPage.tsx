@@ -37,7 +37,8 @@ import {
 } from '@/components/ui/empty';
 import { useTranslation } from 'react-i18next';
 import GenresGrid from './GenresGrid';
-import { getUserId, getPassword, setPassword } from '@/utils/localstorageCredentials';
+import { getUserId, setPassword } from '@/utils/localstorageCredentials';
+import { loginToSeerrWithQuickConnect } from '@/api/seerrClient';
 import { useConfig } from '@/hooks/api/useConfig';
 import { useSeerrSearch } from '@/hooks/api/useSeerrSearch';
 import { useCurrentUser } from '@/hooks/api/useCurrentUser';
@@ -128,9 +129,9 @@ const SearchPage = () => {
 
     const isUnauthorized = isSeerrEnabled && (
         (debouncedQuery || typeFilter === 'seerr') && (
-            !getPassword() || 
-            (seerrError as any)?.status === 401 || 
-            seerrError?.message?.includes('Unauthorized') || 
+            (seerrError as any)?.status === 401 ||
+            (seerrError as any)?.status === 403 ||
+            seerrError?.message?.includes('Unauthorized') ||
             seerrError?.message?.includes('401')
         )
     );
@@ -175,8 +176,12 @@ const SearchPage = () => {
         };
     }, [query, typeFilter, setSearchParams]);
 
-    const seerrResults = seerrResponse?.results || [];
-    const hasAnyResults = (results && results.length > 0) || (seerrResults && seerrResults.length > 0);
+    const seerrResults = (seerrResponse?.results || []).filter(
+        (item) => item.mediaInfo?.status !== 5
+    );
+    const hasAnyResults =
+        (typeFilter !== 'seerr' && !!results && results.length > 0) ||
+        ((typeFilter === 'all' || typeFilter === 'seerr') && seerrResults.length > 0);
 
     return (
         <Page title="Search" className="flex-1 flex flex-col items-center">
@@ -329,6 +334,28 @@ const SearchPage = () => {
                             className="flex-1"
                             required
                         />
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={isAuthorizing}
+                            onClick={async () => {
+                                setIsAuthorizing(true);
+                                try {
+                                    const ok = await loginToSeerrWithQuickConnect();
+                                    if (ok) {
+                                        await queryClient.invalidateQueries({ queryKey: ['seerrSearch'] });
+                                        toast.success('Successfully authorized Seerr via Quick Connect!');
+                                    } else {
+                                        toast.error('Quick Connect login is not supported on this Seerr server.');
+                                    }
+                                } finally {
+                                    setIsAuthorizing(false);
+                                }
+                            }}
+                            className="shrink-0"
+                        >
+                            Quick Connect
+                        </Button>
                         <Button type="submit" disabled={isAuthorizing} className="px-6 shrink-0">
                             {isAuthorizing ? (
                                 <>

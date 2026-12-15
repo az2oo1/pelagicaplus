@@ -16,6 +16,8 @@ export function useLiveTvChannels() {
             });
             return response.data.Items || [];
         },
+        staleTime: 5 * 60 * 1000,
+        gcTime: 30 * 60 * 1000,
         ...getRetryConfig(),
     });
 }
@@ -32,6 +34,8 @@ export function useLiveTvRecommendedPrograms() {
             });
             return response.data.Items || [];
         },
+        staleTime: 2 * 60 * 1000,
+        gcTime: 15 * 60 * 1000,
         ...getRetryConfig(),
     });
 }
@@ -48,6 +52,8 @@ export function useLiveTvPrograms() {
             });
             return response.data.Items || [];
         },
+        staleTime: 15 * 60 * 1000,
+        gcTime: 60 * 60 * 1000,
         ...getRetryConfig(),
     });
 }

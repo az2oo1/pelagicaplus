@@ -59,7 +59,7 @@ const SeasonPage = ({ item, config }: EpisodePageProps) => {
                                     <img
                                         src={getPrimaryImageUrl(
                                             item.Id || '',
-                                            undefined,
+                                            { width: 640, height: 960 },
                                             item.ImageTags?.Primary
                                         )}
                                         alt={item.Name + ' Primary'}
@@ -149,6 +149,7 @@ const SeasonPage = ({ item, config }: EpisodePageProps) => {
                         </div>
                     }
                     seasonsLoading={isLoadingSeasons}
+                    seriesId={item.SeriesId || null}
                     seasonId={effectiveSelectedSeason}
                     episodeDisplay={config.itemPage?.episodeDisplay || 'row'}
                 />

@@ -26,6 +26,12 @@ export function useAddToPlaylist() {
             queryClient.invalidateQueries({
                 queryKey: ['playlistItems', playlistId],
             });
+            queryClient.invalidateQueries({
+                queryKey: ['playlistPresence'],
+            });
+            queryClient.invalidateQueries({
+                queryKey: ['playlists'],
+            });
         },
     });
 }

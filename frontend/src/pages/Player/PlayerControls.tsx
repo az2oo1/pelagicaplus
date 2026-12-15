@@ -41,6 +41,8 @@ import { formatPlayTime, ticksToReadableTime, ticksToSeconds, getEndsAt } from '
 import { buildPlayerUrl } from '@/utils/playerUrl';
 import { useTranslation } from 'react-i18next';
 import { usePlayerKeyboardControls } from '@/hooks/usePlayerKeyboardControls';
+import { useVideoRemoteController } from '@/features/remoteControl/videoRemoteController';
+import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getPrimaryImageUrl, getTrickplayImageUrl, getLogoUrl, getItemImageUrl } from '@/utils/jellyfinUrls';
 import { useReportPlaybackProgress } from '@/hooks/api/usePlaybackProgress';
@@ -150,6 +152,7 @@ const PlayerControls = ({
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [failedLogo, setFailedLogo] = useState(false);
+    const [failedHeaderLogoItemId, setFailedHeaderLogoItemId] = useState<string | null>(null);
     const [discImageFailed, setDiscImageFailed] = useState(false);
     const [showPauseOverlay, setShowPauseOverlay] = useState(false);
     const [duration, setDuration] = useState(0);
@@ -176,7 +179,10 @@ const PlayerControls = ({
     const [container, setContainer] = useState<HTMLElement | null>(null);
     const { data: session } = useSession(item.Id, showStats);
     const { config } = useConfig();
-    const { data: seasonEpisodes } = useEpisodes(item.Type === 'Episode' ? item.SeasonId : null);
+    const { data: seasonEpisodes } = useEpisodes(
+        item.Type === 'Episode' ? item.SeriesId : null,
+        item.Type === 'Episode' ? item.SeasonId : null
+    );
 
     const [isProgressBarFocused, setIsProgressBarFocused] = useState(false);
     const [isScrubbing, setIsScrubbing] = useState(false);
@@ -638,6 +644,70 @@ const PlayerControls = ({
     const audioStreams = item.MediaStreams?.filter((s) => s.Type === 'Audio') || [];
     const subtitleStreams = item.MediaStreams?.filter((s) => s.Type === 'Subtitle') || [];
 
+    useVideoRemoteController({
+        play: () => {
+            if (!player) return;
+            void player.play();
+        },
+        pause: () => {
+            player?.pause();
+        },
+        togglePlayPause: togglePlay,
+        stop: () => {
+            player?.pause();
+            handleBack();
+        },
+        seek: (ticks) => {
+            if (!player) return;
+            const seconds = Math.max(0, ticks / 10_000_000);
+            player.currentTime(seconds - timeOffset);
+        },
+        seekBy: (seconds) => {
+            if (!player) return;
+            const current = player.currentTime() || 0;
+            const next =
+                displayDuration > 0
+                    ? Math.min(displayDuration, Math.max(0, current + seconds))
+                    : Math.max(0, current + seconds);
+            player.currentTime(next);
+        },
+        next: () => {
+            if (!nextItem?.Id) return;
+            player?.pause();
+            navigate(buildPlayerUrl(nextItem.Id, backUrl ?? undefined));
+        },
+        previous: () => {
+            if (!previousItem?.Id) return;
+            player?.pause();
+            navigate(buildPlayerUrl(previousItem.Id, backUrl ?? undefined));
+        },
+        getVolume: () => Math.round(volume * 100),
+        setVolume: (vol) => {
+            handleVolumeChange([Math.min(Math.max(vol, 0), 100) / 100]);
+        },
+        setMuted: (muted) => {
+            if (!player) return;
+            const shouldMute = muted === 'toggle' ? !isMuted : muted;
+            player.muted(shouldMute);
+        },
+        setAudioStreamIndex: (index) => {
+            if (audioStreams.some((s) => s.Index === index)) {
+                handleAudioTrackChange(index.toString());
+            }
+        },
+        setSubtitleStreamIndex: (index) => {
+            if (index < 0) {
+                handleSubtitleTrackChange('off');
+                return;
+            }
+            const listIndex = subtitleStreams.findIndex((s) => s.Index === index);
+            if (listIndex >= 0) {
+                handleSubtitleTrackChange(listIndex.toString());
+            }
+        },
+        toggleFullscreen,
+    });
+
     const timeRemaining = displayDuration - displayCurrentTime;
     const showNextItemPrompt =
         nextItem &&
@@ -645,6 +715,14 @@ const PlayerControls = ({
         !dismissedNextItemPrompt &&
         (timeRemaining <= 30 || // 30 sec remaining
             (displayDuration > 0 && displayCurrentTime / displayDuration >= 0.95)); // or 95% complete
+
+    const backButtonImageId = item.Type === 'Episode' ? item.SeriesId : item.Id;
+    const backButtonImageTag = item.Type === 'Episode' ? undefined : item.ImageTags?.Logo;
+    const backButtonLogoFailed = failedHeaderLogoItemId === item.Id;
+    const showHeaderLogo =
+        config?.showLogoInPlayerControls !== false &&
+        !!backButtonImageId &&
+        !backButtonLogoFailed;
 
     return (
         <>
@@ -659,7 +737,33 @@ const PlayerControls = ({
                 <Button variant="ghost" onClick={handleBack} tabIndex={-1}>
                     <ArrowLeft />
                 </Button>
-                <h1>{title}</h1>
+                {showHeaderLogo ? (
+                    <img
+                        className={cn('object-contain', {
+                            'h-16': config?.playerControlsLogoSize === 'large',
+                            'h-12': config?.playerControlsLogoSize === 'medium',
+                            'h-9':
+                                !config?.playerControlsLogoSize ||
+                                config?.playerControlsLogoSize === 'small',
+                        })}
+                        src={getLogoUrl(
+                            backButtonImageId,
+                            {
+                                maxHeight:
+                                    config?.playerControlsLogoSize === 'large'
+                                        ? 160
+                                        : config?.playerControlsLogoSize === 'medium'
+                                          ? 120
+                                          : 90,
+                            },
+                            backButtonImageTag
+                        )}
+                        alt={title || ''}
+                        onError={() => setFailedHeaderLogoItemId(item.Id || null)}
+                    />
+                ) : (
+                    <h1>{title}</h1>
+                )}
             </div>
             <div
                 className={`absolute inset-0 z-10 p-4 ${showControls ? '' : 'cursor-none'}`}

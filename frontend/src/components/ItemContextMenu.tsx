@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,6 +14,7 @@ import {
     PencilLine,
     Search,
     Link2,
+    ListMinus,
 } from 'lucide-react';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { useFavorite } from '@/hooks/api/useFavorite';
@@ -35,6 +36,10 @@ import EditItemMetadataButton from './EditItemMetadataButton';
 import MediaDeleteButton from './MediaDeleteButton';
 import SubtitleDownloadDialog from '../pages/Item/SubtitleDownloadDialog';
 import IdentifyDialog from './IdentifyDialog';
+import { PlaylistToggleSubMenu } from './PlaylistToggleSubMenu';
+import { NewPlaylistDialog } from './NewPlaylistDialog';
+import { getPlaylistMediaType } from '@/utils/playlistMediaType';
+import { useRemoveFromPlaylist } from '@/hooks/api/playlist/useRemoveFromPlaylist';
 
 import {
     ContextMenu,
@@ -48,13 +53,16 @@ import { cn } from '@/lib/utils';
 interface ItemContextMenuProps {
     item: BaseItemDto;
     children: React.ReactNode;
+    playlistId?: string;
 }
 
-export default function ItemContextMenu({ item, children }: ItemContextMenuProps) {
+export default function ItemContextMenu({ item, children, playlistId }: ItemContextMenuProps) {
     const { t } = useTranslation('item');
     const navigate = useNavigate();
     const { loadQueue } = useMusicPlayback();
     const { data: currentUser } = useCurrentUser();
+    const [newPlaylistOpen, setNewPlaylistOpen] = useState(false);
+    const removeFromPlaylist = useRemoveFromPlaylist();
 
     const manageImagesTriggerRef = useRef<HTMLButtonElement>(null);
     const refreshMetadataTriggerRef = useRef<HTMLButtonElement>(null);
@@ -85,6 +93,8 @@ export default function ItemContextMenu({ item, children }: ItemContextMenuProps
     const isAdmin = currentUser?.Policy?.IsAdministrator === true;
     const showIdentify = type === 'Movie' || type === 'Series';
     const canStream = type !== 'Series' && type !== 'MusicAlbum';
+    const playlistMediaType = type !== 'Playlist' ? getPlaylistMediaType(item) : null;
+    const canRemoveFromPlaylist = Boolean(playlistId && item.PlaylistItemId);
 
     const handlePlay = async (e?: React.SyntheticEvent) => {
         e?.preventDefault();
@@ -245,6 +255,28 @@ export default function ItemContextMenu({ item, children }: ItemContextMenuProps
                             <span>{isPlayed ? 'Mark Unwatched' : 'Mark Watched'}</span>
                         </ContextMenuItem>
                     )}
+                    {playlistMediaType && (
+                        <PlaylistToggleSubMenu
+                            item={item}
+                            mediaType={playlistMediaType}
+                            onCreatePlaylist={() => setNewPlaylistOpen(true)}
+                        />
+                    )}
+                    {canRemoveFromPlaylist && (
+                        <ContextMenuItem
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                removeFromPlaylist.mutate({
+                                    playlistId: playlistId!,
+                                    entryIds: [item.PlaylistItemId!],
+                                });
+                            }}
+                        >
+                            <ListMinus />
+                            <span>{t('remove_from_playlist', 'Remove from Playlist')}</span>
+                        </ContextMenuItem>
+                    )}
 
                     {/* Admin options from ItemAdminButton */}
                     {isAdmin && (
@@ -324,6 +356,15 @@ export default function ItemContextMenu({ item, children }: ItemContextMenuProps
                     )}
                 </ContextMenuContent>
             </ContextMenu>
+
+            {playlistMediaType && (
+                <NewPlaylistDialog
+                    open={newPlaylistOpen}
+                    onOpenChange={setNewPlaylistOpen}
+                    mediaType={playlistMediaType}
+                    initialItemIds={item.Id ? [item.Id] : undefined}
+                />
+            )}
 
             {/* Hidden dialog triggers for admin tools */}
             {isAdmin && (

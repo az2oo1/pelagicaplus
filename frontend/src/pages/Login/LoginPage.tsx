@@ -16,10 +16,12 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useConfig } from '@/hooks/api/useConfig';
+import { useServerAddress } from '@/hooks/api/useServerAddress';
 import { getServerUrl, saveServerUrl } from '@/utils/localstorageCredentials';
 import { useServerBranding } from '../../hooks/api/useServerBranding';
 import DOMPurify from 'dompurify';
+import QRCode from 'react-qr-code';
+import { getQuickConnectUrl } from '@/utils/quickConnectUrl';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getPublicUserProfileImageUrl } from '@/utils/jellyfinUrls';
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models';
@@ -36,14 +38,14 @@ const Disclaimer = ({ text }: { text: string | null | undefined }) => {
 };
 
 const LoginPage = () => {
-    const { config } = useConfig();
+    const serverAddress = useServerAddress();
     const [serverUrl, setServerUrl] = useState<string>(() => getServerUrl() || '');
     const { data: branding } = useServerBranding(serverUrl);
     const { data: publicUsers, isLoading: loadingPublicUsers } = usePublicUsers(serverUrl);
     const navigate = useNavigate();
     const { t } = useTranslation('login');
     const [step, setStep] = useState<'server' | 'login' | 'quickconnect'>(
-        config?.serverAddress || serverUrl ? 'login' : 'server'
+        serverAddress || serverUrl ? 'login' : 'server'
     );
 
     const [checkingServer, setCheckingServer] = useState(false);
@@ -85,24 +87,21 @@ const LoginPage = () => {
     }, [serverUrl, step]);
 
     useEffect(() => {
-        if (config?.serverAddress) {
-            if (!config.serverAddress.trim()) return;
-            if (
-                !config.serverAddress.startsWith('http://') &&
-                !config.serverAddress.startsWith('https://')
-            ) {
+        if (serverAddress) {
+            if (!serverAddress.trim()) return;
+            if (!serverAddress.startsWith('http://') && !serverAddress.startsWith('https://')) {
                 console.warn(
-                    'Ignoring predefined server address: If you specify a server address in config.json, it must include http:// or https://'
+                    'Ignoring predefined server address: SERVER_ADDRESS must include http:// or https://'
                 );
                 return;
             }
-            saveServerUrl(config.serverAddress);
+            saveServerUrl(serverAddress);
             // eslint-disable-next-line react-hooks/set-state-in-effect
-            setServerUrl(config.serverAddress);
+            setServerUrl(serverAddress);
             setStep('login');
             setServerCheckError(null);
         }
-    }, [config?.serverAddress]);
+    }, [serverAddress]);
 
     useEffect(() => {
         if (selectedUser && passwordInputRef.current) {
@@ -232,7 +231,7 @@ const LoginPage = () => {
         const usernameInput = form.querySelector('#username') as HTMLInputElement | null;
         const passwordInput = form.querySelector('#password') as HTMLInputElement | null;
         const username = selectedUser?.Name || usernameInput?.value?.trim();
-        const password = passwordInput?.value?.trim() || '';
+        const password = passwordInput?.value ?? '';
 
         if (!username) {
             setLoginError(t('enter_at_least_username'));
@@ -596,6 +595,14 @@ const LoginPage = () => {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
+                        {quickConnectCode && getQuickConnectUrl(quickConnectCode) && (
+                            <div className="flex flex-col items-center justify-center mb-8">
+                                <div className="flex items-center justify-center bg-white p-4 rounded-md w-min">
+                                    <QRCode value={getQuickConnectUrl(quickConnectCode)!} />
+                                </div>
+                            </div>
+                        )}
+
                         {quickConnectInitiate.isPending && !quickConnectCode && (
                             <div className="flex flex-col items-center justify-center py-8">
                                 <Spinner />

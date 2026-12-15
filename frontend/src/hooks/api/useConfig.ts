@@ -2,7 +2,7 @@ import type { BaseItemKind, ItemSortBy } from '@jellyfin/sdk/lib/generated-clien
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RecommendationTypeFilter } from './useRecommendedItems';
 import { getServerUrl } from '@/utils/localstorageCredentials';
-import { getAuthorizationHeader } from '@/api/getApi';
+import { fetchPluginConfig, savePluginConfig } from '@/api/pelagicaPlugin';
 
 interface BaseHomeScreenSection {
     /** Whether the section is enabled. Mostly intended for testing purposes */
@@ -46,6 +46,8 @@ export interface MediaBarSection extends BaseHomeScreenSection {
     showFavoriteButton?: boolean;
     /** Whether to show the watchlist button on the media bar items */
     showWatchlistButton?: boolean;
+    /** Whether to disable local trailer playback in the media bar */
+    disableTrailerPlayback?: boolean;
 }
 
 /** A section showing recently added items */
@@ -53,6 +55,8 @@ export interface RecentlyAddedSection extends BaseHomeScreenSection {
     type: 'recentlyAdded';
     /** Maximum number of items to display */
     limit?: number;
+    /** Library IDs to show. If empty or undefined, all libraries are shown */
+    libraryIds?: string[];
     /** Filter by media types */
     types?: ('Movie' | 'Series' | 'BoxSet' | 'MusicAlbum' | 'Playlist')[];
 }
@@ -104,6 +108,8 @@ export interface ContinueWatchingSection extends BaseHomeScreenSection {
     type: 'continueWatching';
     titleLine?: ContinueWatchingTitleLine;
     detailLine?: ContinueWatchingDetailLine[];
+    /** Whether to display series thumbnails instead of episode stills */
+    useSeriesImage?: boolean;
     limit?: number;
     /** Whether to use more accurate sorting that may involve additional API calls */
     accurateSorting?: boolean;
@@ -125,6 +131,8 @@ export interface NextUpSection extends BaseHomeScreenSection {
     type: 'nextUp';
     titleLine?: ContinueWatchingTitleLine;
     detailLine?: ContinueWatchingDetailLine[];
+    /** Whether to display series thumbnails instead of episode stills */
+    useSeriesImage?: boolean;
     limit?: number;
 }
 
@@ -132,6 +140,19 @@ export interface ResumeSection extends BaseHomeScreenSection {
     type: 'resume';
     titleLine?: ContinueWatchingTitleLine;
     detailLine?: ContinueWatchingDetailLine[];
+    /** Whether to display series thumbnails instead of episode stills */
+    useSeriesImage?: boolean;
+    limit?: number;
+}
+
+export interface RecentEpisodesSection extends BaseHomeScreenSection {
+    type: 'recentEpisodes';
+    /** ID of the TV shows library to pull recent episodes from */
+    libraryId?: string;
+    titleLine?: ContinueWatchingTitleLine;
+    detailLine?: ContinueWatchingDetailLine[];
+    /** Whether to display series thumbnails instead of episode stills */
+    useSeriesImage?: boolean;
     limit?: number;
 }
 
@@ -151,6 +172,16 @@ export interface StudiosSection extends BaseHomeScreenSection {
     limit?: number;
 }
 
+export const SEERR_DISCOVER_VARIANTS = ['trending', 'popularMovies', 'popularSeries'] as const;
+export type SeerrDiscoverVariant = (typeof SEERR_DISCOVER_VARIANTS)[number];
+
+/** A section showing a Seerr discovery list (trending, popular movies, popular series) */
+export interface SeerrDiscoverSection extends BaseHomeScreenSection {
+    type: 'seerrDiscover';
+    /** Which Seerr discovery list to show */
+    variant?: SeerrDiscoverVariant;
+}
+
 export type HomeScreenSection =
     | MediaBarSection
     | RecentlyAddedSection
@@ -159,18 +190,27 @@ export type HomeScreenSection =
     | RecommendedItemsSection
     | NextUpSection
     | ResumeSection
+    | RecentEpisodesSection
     | GenresSection
     | LibrariesSection
-    | StudiosSection;
+    | StudiosSection
+    | SeerrDiscoverSection;
 
 export const EPISODE_DISPLAYS = ['grid', 'row'] as const;
 export type EpisodeDisplay = (typeof EPISODE_DISPLAYS)[number];
+
+export const SERIES_VIEWS = ['episodes', 'seasons'] as const;
+export type SeriesView = (typeof SERIES_VIEWS)[number];
+
+export const COLLECTION_SORT_OPTIONS = ['PremiereDateAsc', 'PremiereDateDesc', 'Random'] as const;
+export type CollectionSortOption = (typeof COLLECTION_SORT_OPTIONS)[number];
 
 export const DETAIL_BADGES = [
     'ReleaseYear',
     'ReleaseYearAndMonth',
     'ReleaseDate',
     'CommunityRating',
+    'CriticsRating',
     'PlayDuration',
     'PlayEnd',
     'SeasonCount',
@@ -185,6 +225,8 @@ export type DetailBadge = (typeof DETAIL_BADGES)[number];
 export interface ItemPageSettings {
     /** How to display episodes on series pages */
     episodeDisplay?: EpisodeDisplay;
+    /** Whether series pages show episodes directly or a grid of season posters */
+    seriesView?: SeriesView;
     /** Which badges to show on item detail pages */
     detailBadges?: DetailBadge[];
     /** The item types to show the favorite button for. Empty array means no favorite button */
@@ -193,6 +235,12 @@ export interface ItemPageSettings {
     showDownloadButton?: boolean;
     /** Whether to show the watchlist button to add items to the kefintweaks watchlist */
     showWatchlistButton?: boolean;
+    /** Whether to autoplay a local trailer as a background video on item detail pages */
+    autoPlayTrailers?: boolean;
+    /** Whether to show collection rows on movie and series detail pages */
+    showCollections?: boolean;
+    /** How to sort items within collection rows */
+    collectionSort?: CollectionSortOption;
 }
 
 export interface ConfigLink {
@@ -203,6 +251,9 @@ export interface ConfigLink {
     /** The icon to display for the link */
     icon: string;
 }
+
+export type PlayerControlsLogoSize = 'small' | 'medium' | 'large';
+export const PLAYER_CONTROLS_LOGO_SIZES: PlayerControlsLogoSize[] = ['small', 'medium', 'large'];
 
 export interface AppConfig {
     /** Optional server address to automatically choose */
@@ -247,14 +298,22 @@ export interface AppConfig {
     logoDarkUrl?: string;
     /** Links to display in the UI */
     links?: ConfigLink[];
+    /** Whether to show the logo of the item in the player controls */
+    showLogoInPlayerControls?: boolean;
+    /** Size of the logo in the player controls */
+    playerControlsLogoSize?: PlayerControlsLogoSize;
 }
 
 const DEFAULT_ITEM_PAGE_SETTINGS: ItemPageSettings = {
     episodeDisplay: 'row',
+    seriesView: 'episodes',
     detailBadges: ['ReleaseYear', 'CommunityRating', 'AgeRating', 'EpisodeNumber'],
     favoriteButton: ['Movie', 'Series'],
     showWatchlistButton: true,
     showDownloadButton: true,
+    autoPlayTrailers: false,
+    showCollections: true,
+    collectionSort: 'PremiereDateAsc',
 };
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -273,6 +332,8 @@ const DEFAULT_CONFIG: AppConfig = {
     serverName: 'Pelagica',
     logoLightUrl: '',
     logoDarkUrl: '',
+    showLogoInPlayerControls: true,
+    playerControlsLogoSize: 'medium',
     homeScreenSections: [
         {
             type: 'mediaBar',
@@ -351,15 +412,19 @@ const DEFAULT_CONFIG: AppConfig = {
     ],
 };
 
-const CONFIG_QUERY_KEY = ['config'] as const;
-
-const fetchConfig = async (): Promise<AppConfig> => {
-    const response = await fetch('/api/config');
-    if (!response.ok) {
-        console.warn('Config file not found, using default configuration');
+const fetchConfig = async (serverUrl: string | null): Promise<AppConfig> => {
+    if (!serverUrl) {
         return DEFAULT_CONFIG;
     }
-    const data: AppConfig = await response.json();
+
+    let data: AppConfig;
+    try {
+        data = await fetchPluginConfig(serverUrl);
+    } catch {
+        console.warn('Pelagica plugin config not available, using default configuration');
+        return DEFAULT_CONFIG;
+    }
+
     // Merge with defaults to ensure all required fields exist
     return {
         ...DEFAULT_CONFIG,
@@ -372,9 +437,12 @@ const fetchConfig = async (): Promise<AppConfig> => {
 };
 
 export const useConfig = () => {
+    const serverUrl = getServerUrl();
     const { data, isLoading, error } = useQuery({
-        queryKey: CONFIG_QUERY_KEY,
-        queryFn: fetchConfig,
+        queryKey: ['config', serverUrl],
+        queryFn: () => fetchConfig(serverUrl),
+        staleTime: Infinity,
+        gcTime: 30 * 60 * 1000,
     });
 
     return {
@@ -389,23 +457,14 @@ export const useUpdateConfig = () => {
 
     const mutation = useMutation({
         mutationFn: async (newConfig: AppConfig): Promise<void> => {
-            const response = await fetch(
-                '/api/config?jellyfin_url=' + encodeURIComponent(getServerUrl() || ''),
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: getAuthorizationHeader(),
-                    },
-                    body: JSON.stringify(newConfig),
-                }
-            );
-            if (!response.ok) {
-                throw new Error(`Failed to update config: ${response.statusText}`);
+            const serverUrl = getServerUrl();
+            if (!serverUrl) {
+                throw new Error('Server URL not set');
             }
+            await savePluginConfig(serverUrl, newConfig);
         },
         onSuccess: (_data, newConfig) => {
-            queryClient.setQueryData(CONFIG_QUERY_KEY, {
+            queryClient.setQueryData(['config', getServerUrl()], {
                 ...DEFAULT_CONFIG,
                 ...newConfig,
                 itemPage: {

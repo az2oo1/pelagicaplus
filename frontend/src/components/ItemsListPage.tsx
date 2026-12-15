@@ -117,9 +117,12 @@ const ItemsListPage = ({
     useEffect(() => {
         const handleResize = () => {
             const newPageSize = getColumnCount(window.innerWidth) * ITEM_ROWS;
-            setPageSize(newPageSize);
-            setPage(0);
-            updateSearchParams(0);
+            setPageSize((prevPageSize) => {
+                if (prevPageSize === newPageSize) return prevPageSize;
+                setPage(0);
+                updateSearchParams(0);
+                return newPageSize;
+            });
         };
 
         window.addEventListener('resize', handleResize);

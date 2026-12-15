@@ -109,7 +109,7 @@ const ItemPage = () => {
         <Page
             title={item ? `${item.Name}` : isLoading ? t('loading') : t('item_not_found')}
             className="flex-1 flex flex-col"
-            overlayHeader={isFullPageItem}
+            overlayHeader={isFullPageItem || isLoading || configLoading}
             pagePadding={!isFullPageItem}
         >
             {(isLoading || configLoading) && <ItemPageSkeleton isSquare={item?.Type === 'MusicAlbum' || item?.Type === 'MusicArtist' || item?.Type === 'Audio'} />}

@@ -11,8 +11,10 @@ import FavoriteButton from '@/components/FavoriteButton';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { AppConfig } from '@/hooks/api/useConfig';
 import { useAlbumTracks } from '@/hooks/api/useAlbumTracks';
+import { usePlaylistItems } from '@/hooks/api/playlist/usePlaylistItems';
 import { useMusicPlayback } from '@/hooks/useMusicPlayback';
 import { useTranslation } from 'react-i18next';
+import { getUserId } from '@/utils/localstorageCredentials';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -35,6 +37,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { usePlaylistPresence } from '@/hooks/api/playlist/usePlaylistPresence';
 import { CreatePlaylistDialog } from '@/components/CreatePlaylistDialog';
 import ItemAdminButton from '@/components/ItemAdminButton';
+import { SortablePlaylist, SortablePlaylistRow } from '@/components/SortablePlaylist';
+import { usePlaylistRows } from '@/hooks/usePlaylistRows';
 
 const MAX_ARTISTS_DISPLAYED = 5;
 
@@ -197,11 +201,29 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
     const { t } = useTranslation('item');
     const { setBackground } = usePageBackground();
     const { loadQueue } = useMusicPlayback();
+    const isPlaylist = item.Type === 'Playlist';
+    const userId = getUserId();
     const {
-        data: albumTracks,
-        isLoading: isLoadingAlbumTracks,
-        error: albumTracksError,
-    } = useAlbumTracks(item.Id);
+        data: albumTracksData,
+        isLoading: isLoadingAlbumTracksData,
+        error: albumTracksDataError,
+    } = useAlbumTracks(isPlaylist ? undefined : item.Id);
+    const {
+        data: playlistTracksData,
+        isLoading: isLoadingPlaylistTracksData,
+        error: playlistTracksDataError,
+    } = usePlaylistItems(isPlaylist ? item.Id : undefined, userId);
+    const playlistRows = usePlaylistRows(
+        isPlaylist ? playlistTracksData : undefined,
+        (track) => track.Type === 'Audio'
+    );
+    const albumTracks = isPlaylist
+        ? playlistRows.map((row) => row.entry)
+        : albumTracksData;
+    const isLoadingAlbumTracks = isPlaylist
+        ? isLoadingPlaylistTracksData
+        : isLoadingAlbumTracksData;
+    const albumTracksError = isPlaylist ? playlistTracksDataError : albumTracksDataError;
     const [failedCover, setFailedCover] = useState(false);
 
     useEffect(() => {
@@ -209,7 +231,11 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
             <div className="fixed top-0 left-0 w-full h-full -z-20 overflow-hidden">
                 <div className="absolute inset-0">
                     <img
-                        src={getPrimaryImageUrl(item.Id || '', undefined, item.ImageTags?.Primary)}
+                        src={getPrimaryImageUrl(
+                            item.Id || '',
+                            { width: 300, height: 300 },
+                            item.ImageTags?.Primary
+                        )}
                         alt={item.Name + ' Backdrop'}
                         className="w-full h-full object-cover blur-3xl scale-110 opacity-40"
                         onError={() => setFailedCover(true)}
@@ -245,8 +271,8 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
                 id: track.Id || '',
                 title: track.Name || '',
                 artist: track.ArtistItems?.[0]?.Name || item.ArtistItems?.[0]?.Name || 'Unknown',
-                albumId: item.Id || '',
-                albumName: item.Name || '',
+                albumId: track.AlbumId || item.Id || '',
+                albumName: track.Album || item.Name || '',
             }));
             loadQueue(trackQueue, 0, true);
         }
@@ -258,8 +284,8 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
                 id: t.Id || '',
                 title: t.Name || '',
                 artist: t.ArtistItems?.[0]?.Name || item.ArtistItems?.[0]?.Name || 'Unknown',
-                albumId: item.Id || '',
-                albumName: item.Name || '',
+                albumId: t.AlbumId || item.Id || '',
+                albumName: t.Album || item.Name || '',
             }));
             loadQueue(trackQueue, index, true);
         }
@@ -278,7 +304,7 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
                                     <img
                                         src={getPrimaryImageUrl(
                                             item.Id!,
-                                            undefined,
+                                            { width: 512, height: 512 },
                                             item.ImageTags?.Primary
                                         )}
                                         alt={item.Name + ' Cover'}
@@ -389,16 +415,70 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
                             </div>
                             <div className="border-b border-border mb-4" />
                             <div className="flex flex-col gap-1">
-                                {albumTracks.map((track, index) => {
-                                    if (!track.IndexNumber) return null;
+                                {isPlaylist ? (
+                                    <SortablePlaylist playlistId={item.Id} rows={playlistRows}>
+                                        {playlistRows.map((row, index) => {
+                                            const track = row.entry;
+                                            return (
+                                                <SortablePlaylistRow key={row.sortId} row={row}>
+                                                    <div
+                                                        className="flex items-center p-2 px-6 hover:bg-accent/70 rounded-md group cursor-pointer"
+                                                        onClick={() => handleTrackClick(track, index)}
+                                                    >
+                                                        <span className="text-sm text-muted-foreground mr-8 font-mono w-4">
+                                                            <span className="group-hover:hidden">
+                                                                {index + 1}
+                                                            </span>
+                                                            <span className="hidden group-hover:inline-block">
+                                                                ▶︎
+                                                            </span>
+                                                        </span>
+                                                        <div className="flex flex-col">
+                                                            <span>{track.Name}</span>
+                                                            {track.ArtistItems &&
+                                                                track.ArtistItems.length > 0 && (
+                                                                    <span className="text-sm text-muted-foreground">
+                                                                        {track.ArtistItems.map(
+                                                                            (artist) => artist.Name
+                                                                        ).join(', ')}
+                                                                    </span>
+                                                                )}
+                                                        </div>
+                                                        {track.RunTimeTicks !== undefined &&
+                                                            track.RunTimeTicks !== null && (
+                                                                <span className="text-sm text-muted-foreground ml-auto font-mono">
+                                                                    {ticksToReadableMusicTime(
+                                                                        track.RunTimeTicks
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                        <div
+                                                            className="ml-4"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            <SongDropDown
+                                                                track={track}
+                                                                t={t}
+                                                                onPlay={() =>
+                                                                    handleTrackClick(track, index)
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </SortablePlaylistRow>
+                                            );
+                                        })}
+                                    </SortablePlaylist>
+                                ) : (
+                                    albumTracks.map((track, index) => {
+                                        if (!track.IndexNumber) return null;
 
-                                    return (
-                                        <div
-                                            key={track.Id}
-                                            className="flex items-center p-2 px-8 hover:bg-accent/70 rounded-md group cursor-pointer"
-                                            onClick={() => handleTrackClick(track, index)}
-                                        >
-                                            {track.IndexNumber !== undefined && (
+                                        return (
+                                            <div
+                                                key={track.PlaylistItemId || `${track.Id}-${index}`}
+                                                className="flex items-center p-2 px-8 hover:bg-accent/70 rounded-md group cursor-pointer"
+                                                onClick={() => handleTrackClick(track, index)}
+                                            >
                                                 <span className="text-sm text-muted-foreground mr-8 font-mono w-4">
                                                     <span className="group-hover:hidden">
                                                         {track.IndexNumber}
@@ -407,39 +487,41 @@ const BaseMusicListPage = ({ item, config, listType }: BaseMusicListPageProps) =
                                                         ▶︎
                                                     </span>
                                                 </span>
-                                            )}
-                                            <div className="flex flex-col">
-                                                <span>{track.Name}</span>
-                                                {track.ArtistItems &&
-                                                    track.ArtistItems.length > 0 && (
-                                                        <span className="text-sm text-muted-foreground">
-                                                            {track.ArtistItems.map(
-                                                                (artist) => artist.Name
-                                                            ).join(', ')}
+                                                <div className="flex flex-col">
+                                                    <span>{track.Name}</span>
+                                                    {track.ArtistItems &&
+                                                        track.ArtistItems.length > 0 && (
+                                                            <span className="text-sm text-muted-foreground">
+                                                                {track.ArtistItems.map(
+                                                                    (artist) => artist.Name
+                                                                ).join(', ')}
+                                                            </span>
+                                                        )}
+                                                </div>
+                                                {track.RunTimeTicks !== undefined &&
+                                                    track.RunTimeTicks !== null && (
+                                                        <span className="text-sm text-muted-foreground ml-auto font-mono">
+                                                            {ticksToReadableMusicTime(
+                                                                track.RunTimeTicks
+                                                            )}
                                                         </span>
                                                     )}
+                                                <div
+                                                    className="ml-4"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
+                                                    <SongDropDown
+                                                        track={track}
+                                                        t={t}
+                                                        onPlay={() =>
+                                                            handleTrackClick(track, index)
+                                                        }
+                                                    />
+                                                </div>
                                             </div>
-                                            {track.RunTimeTicks !== undefined &&
-                                                track.RunTimeTicks !== null && (
-                                                    <span className="text-sm text-muted-foreground ml-auto font-mono">
-                                                        {ticksToReadableMusicTime(
-                                                            track.RunTimeTicks
-                                                        )}
-                                                    </span>
-                                                )}
-                                            <div
-                                                className="ml-4"
-                                                onClick={(e) => e.stopPropagation()}
-                                            >
-                                                <SongDropDown
-                                                    track={track}
-                                                    t={t}
-                                                    onPlay={() => handleTrackClick(track, index)}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })
+                                )}
                             </div>
                         </div>
                     )}

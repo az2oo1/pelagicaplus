@@ -13,15 +13,31 @@ export interface PlaybackDecision {
     playSessionId: string;
 }
 
-function buildDeviceProfile() {
+function buildDeviceProfile(options?: { excludeHevc?: boolean }) {
     const codecs = detectSupportedCodecs();
 
     const videoCodecs: string[] = [];
     if (codecs.h264) videoCodecs.push('h264');
-    if (codecs.hevc) videoCodecs.push('hevc');
+    if (!options?.excludeHevc && (codecs.hevcMain || codecs.hevcMain10)) videoCodecs.push('hevc');
     if (codecs.av1) videoCodecs.push('av1');
     if (codecs.vp9) videoCodecs.push('vp9');
     if (videoCodecs.length === 0) videoCodecs.push('h264');
+
+    const codecProfiles = [];
+    if ((codecs.hevcMain || codecs.hevcMain10) && !codecs.hevcMain10) {
+        codecProfiles.push({
+            Type: 'Video' as const,
+            Codec: 'hevc',
+            Conditions: [
+                {
+                    Condition: 'LessThanEqual' as const,
+                    Property: 'VideoBitDepth' as const,
+                    Value: '8',
+                    IsRequired: false,
+                },
+            ],
+        });
+    }
 
     const directPlayProfiles = [
         {
@@ -75,7 +91,7 @@ function buildDeviceProfile() {
                 Conditions: [],
             },
         ],
-        CodecProfiles: [],
+        CodecProfiles: codecProfiles,
         SubtitleProfiles: [
             { Format: 'vtt', Method: 'External' as const },
             { Format: 'srt', Method: 'External' as const },
@@ -88,10 +104,11 @@ function buildDeviceProfile() {
 export function usePlaybackInfo(
     itemId: string | null | undefined,
     userId: string | undefined,
-    audioStreamIndex?: number
+    audioStreamIndex?: number,
+    forceTranscode?: boolean
 ) {
     return useQuery<PlaybackDecision>({
-        queryKey: ['playbackInfo', itemId, audioStreamIndex],
+        queryKey: ['playbackInfo', itemId, audioStreamIndex, forceTranscode],
         queryFn: async (): Promise<PlaybackDecision> => {
             const api = getApi();
             const mediaInfoApi = getMediaInfoApi(api);
@@ -102,13 +119,13 @@ export function usePlaybackInfo(
                 maxStreamingBitrate: 80_000_000,
                 audioStreamIndex,
                 autoOpenLiveStream: true,
-                enableDirectPlay: true,
-                enableDirectStream: true,
+                enableDirectPlay: !forceTranscode,
+                enableDirectStream: !forceTranscode,
                 enableTranscoding: true,
-                allowVideoStreamCopy: true,
+                allowVideoStreamCopy: !forceTranscode,
                 allowAudioStreamCopy: true,
                 playbackInfoDto: {
-                    DeviceProfile: buildDeviceProfile(),
+                    DeviceProfile: buildDeviceProfile({ excludeHevc: forceTranscode }),
                 },
             });
 
@@ -129,7 +146,7 @@ export function usePlaybackInfo(
                                 OpenToken: source.OpenToken || undefined,
                                 ItemId: itemId!,
                                 PlaySessionId: playSessionId,
-                                DeviceProfile: buildDeviceProfile(),
+                                DeviceProfile: buildDeviceProfile({ excludeHevc: forceTranscode }),
                             },
                         });
                         if (openRes.data.MediaSource) {

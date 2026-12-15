@@ -13,6 +13,12 @@ import GenresRow from './GenresRow';
 import LibrariesRow from './LibrariesRow';
 import StudiosRow from './StudiosRow';
 import RecentlyAddedRow from './RecentlyAddedRow';
+import RecentEpisodesRow from './RecentEpisodesRow';
+import {
+    SeerrPopularMoviesRow,
+    SeerrPopularSeriesRow,
+    SeerrTrendingRow,
+} from './SeerrDiscoverRows';
 import LazyRow from '@/components/LazyRow';
 import { SUPPORTED_LIBRARY_COLLECTION_TYPES } from '@/utils/itemTypes';
 
@@ -32,11 +38,16 @@ const HomePage = () => {
     const { data: userViews } = useUserViews();
     const { config } = useConfig();
 
+    const firstEnabledSection = config.homeScreenSections?.find(
+        (section) => section.enabled !== false
+    );
+    const firstSectionIsMediaBar = firstEnabledSection?.type === 'mediaBar';
+
     return (
         <Page
             title={config?.serverName || 'Pelagica'}
             requiresAuth={true}
-            overlayHeader={true}
+            overlayHeader={firstSectionIsMediaBar}
             pagePadding={false}
         >
             <div className="flex flex-col gap-4 pb-4">
@@ -71,6 +82,7 @@ const HomePage = () => {
                                                 ? section.detailLine
                                                 : ['TimeRemaining']
                                         }
+                                        useSeriesImage={section.useSeriesImage}
                                         limit={section.limit || 20}
                                         accurateSorting={section.accurateSorting}
                                     />
@@ -88,6 +100,7 @@ const HomePage = () => {
                                                 ? section.detailLine
                                                 : ['TimeRemaining']
                                         }
+                                        useSeriesImage={section.useSeriesImage}
                                         limit={section.limit || 20}
                                     />
                                 </LazyRow>
@@ -104,7 +117,26 @@ const HomePage = () => {
                                                 ? section.detailLine
                                                 : ['TimeRemaining']
                                         }
+                                        useSeriesImage={section.useSeriesImage}
                                         limit={section.limit || 20}
+                                    />
+                                </LazyRow>
+                            );
+
+                        case 'recentEpisodes':
+                            return (
+                                <LazyRow key={index} placeholderHeight="280px">
+                                    <RecentEpisodesRow
+                                        title={section.title || t('recent_episodes')}
+                                        limit={section.limit}
+                                        view={
+                                            userViews?.Items?.find(
+                                                (view) => view.Id === section.libraryId
+                                            ) || undefined
+                                        }
+                                        titleLine={section.titleLine}
+                                        detailLine={section.detailLine}
+                                        useSeriesImage={section.useSeriesImage}
                                     />
                                 </LazyRow>
                             );
@@ -115,25 +147,30 @@ const HomePage = () => {
                                     key={index}
                                     size={section.size}
                                     itemsConfig={section.items}
-                                    title={section.title}
+                                    title={index !== 0 ? section.title : undefined}
                                     showFavoriteButton={section.showFavoriteButton}
                                     showWatchlistButton={section.showWatchlistButton}
+                                    disableTrailerPlayback={section.disableTrailerPlayback}
                                     fadeTop={index != 0}
                                 />
                             );
 
                         case 'recentlyAdded': {
+                            const filteredViews = userViews?.Items?.filter(
+                                (view) =>
+                                    view.CollectionType &&
+                                    SUPPORTED_LIBRARY_COLLECTION_TYPES.includes(
+                                        view.CollectionType
+                                    ) &&
+                                    (!section.libraryIds ||
+                                        section.libraryIds.length === 0 ||
+                                        (view.Id && section.libraryIds.includes(view.Id)))
+                            );
                             return (
                                 <div key={index} className="flex flex-col gap-4">
-                                    {userViews && userViews.Items ? (
+                                    {userViews && filteredViews ? (
                                         <>
-                                            {userViews.Items.filter(
-                                                (view) =>
-                                                    view.CollectionType &&
-                                                    SUPPORTED_LIBRARY_COLLECTION_TYPES.includes(
-                                                        view.CollectionType
-                                                    )
-                                            ).map((view) => (
+                                            {filteredViews.map((view) => (
                                                 <LazyRow key={view.Id} placeholderHeight="320px">
                                                     <RecentlyAddedRow
                                                         view={view}
@@ -190,6 +227,34 @@ const HomePage = () => {
                                     />
                                 </LazyRow>
                             );
+
+                        case 'seerrDiscover':
+                            switch (section.variant) {
+                                case 'popularMovies':
+                                    return (
+                                        <LazyRow key={index} placeholderHeight="320px">
+                                            <SeerrPopularMoviesRow
+                                                title={section.title || t('seerr_popular_movies')}
+                                            />
+                                        </LazyRow>
+                                    );
+                                case 'popularSeries':
+                                    return (
+                                        <LazyRow key={index} placeholderHeight="320px">
+                                            <SeerrPopularSeriesRow
+                                                title={section.title || t('seerr_popular_series')}
+                                            />
+                                        </LazyRow>
+                                    );
+                                default:
+                                    return (
+                                        <LazyRow key={index} placeholderHeight="320px">
+                                            <SeerrTrendingRow
+                                                title={section.title || t('seerr_trending')}
+                                            />
+                                        </LazyRow>
+                                    );
+                            }
 
                         default:
                             return null;

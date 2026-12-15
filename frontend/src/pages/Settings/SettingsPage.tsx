@@ -5,15 +5,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
     DETAIL_BADGES,
     EPISODE_DISPLAYS,
+    SERIES_VIEWS,
+    COLLECTION_SORT_OPTIONS,
+    PLAYER_CONTROLS_LOGO_SIZES,
+    SEERR_DISCOVER_VARIANTS,
     DETAIL_FIELDS,
     useConfig,
     useUpdateConfig,
     type DetailBadge,
     type DetailField,
     type HomeScreenSection,
+    type RecentlyAddedSection,
+    type RecentEpisodesSection,
     type SectionItemsConfig,
     type ConfigLink,
     type EpisodeDisplay,
+    type SeriesView,
+    type CollectionSortOption,
+    type PlayerControlsLogoSize,
 } from '@/hooks/api/useConfig';
 import { useState, useEffect, memo } from 'react';
 import { Label } from '@/components/ui/label';
@@ -24,7 +33,6 @@ import {
     Check,
     Trash2,
     Plus,
-    Edit,
     ArrowUp,
     ArrowDown,
     Earth,
@@ -57,12 +65,16 @@ import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { IconPicker, type IconName } from '../../components/ui/icon-picker';
 import { DynamicIcon } from 'lucide-react/dynamic';
-import { getPassword, setPassword } from '@/utils/localstorageCredentials';
-import { getAuthorizationHeader } from '@/api/getApi';
+import { getPassword, getServerUrl, setPassword } from '@/utils/localstorageCredentials';
+import { getPluginLogoUrl, uploadPluginLogo } from '@/api/pelagicaPlugin';
+import { usePelagicaPluginStatus } from '@/hooks/api/usePelagicaPluginStatus';
+import { PluginRequiredNotice } from './components/PluginRequiredNotice';
 import FileDropInput from '@/components/FileDropInput';
 import { useStatsConsent } from '../../hooks/api/statsConsent/useStatsConsent';
 import { useSetStatsConsent } from '../../hooks/api/statsConsent/useSetStatsConsent';
 import { useUserViews } from '../../hooks/api/useUserViews';
+import { useQueryClient } from '@tanstack/react-query';
+import { SortableHomeSectionsList } from './SortableHomeSectionsList';
 
 const StringInput = ({
     label,
@@ -175,6 +187,69 @@ const MultiSelectInput = ({
     </div>
 );
 
+const RecentlyAddedConfigEditor = ({
+    section,
+    onChange,
+}: {
+    section: RecentlyAddedSection;
+    onChange: (section: RecentlyAddedSection) => void;
+}) => {
+    const { t } = useTranslation('settings');
+    const { data: userViews } = useUserViews();
+
+    const libraryOptions: Option[] = (userViews?.Items || [])
+        .filter((v) => v.Id && v.Name)
+        .map((v) => ({ value: v.Id!, label: v.Name! }));
+
+    return (
+        <div className="mt-6 space-y-4">
+            <MultiSelectInput
+                label={t('recently_added_libraries')}
+                options={libraryOptions}
+                selected={section.libraryIds || []}
+                onChange={(selected) => onChange({ ...section, libraryIds: selected })}
+                description={t('recently_added_libraries_description')}
+            />
+            <StringInput
+                label={t('section_limit_label')}
+                value={String(section.limit || '')}
+                onChange={(value) =>
+                    onChange({ ...section, limit: value ? parseInt(value) : undefined })
+                }
+                placeholder={t('section_limit_placeholder')}
+            />
+        </div>
+    );
+};
+
+const RecentEpisodesLibraryPicker = ({
+    section,
+    onChange,
+}: {
+    section: RecentEpisodesSection;
+    onChange: (section: RecentEpisodesSection) => void;
+}) => {
+    const { t } = useTranslation('settings');
+    const { data: userViews } = useUserViews();
+
+    const tvLibraryOptions = (userViews?.Items || [])
+        .filter((v) => v.Id && v.Name && v.CollectionType === 'tvshows')
+        .map((v) => ({ value: v.Id!, label: v.Name! }));
+
+    return (
+        <SelectInput
+            label={t('library_label', 'Library')}
+            options={tvLibraryOptions}
+            value={section.libraryId || ''}
+            onChange={(value) => onChange({ ...section, libraryId: value })}
+            description={t(
+                'recent_episodes_library_description',
+                'Select the TV shows library to display recent episodes from.'
+            )}
+        />
+    );
+};
+
 const SectionEditor = ({
     section,
     onSave,
@@ -219,12 +294,14 @@ const SectionEditor = ({
                             { value: 'continueWatching', label: 'Continue Watching' },
                             { value: 'nextUp', label: 'Next Up' },
                             { value: 'resume', label: 'Resume' },
+                            { value: 'recentEpisodes', label: 'Recent Episodes' },
                             { value: 'items', label: 'Items' },
                             { value: 'recentlyAdded', label: 'Recently Added' },
                             { value: 'streamystatsRecommended', label: 'Recommended' },
                             { value: 'genres', label: 'Genres' },
                             { value: 'libraries', label: 'Libraries' },
                             { value: 'studios', label: 'Studios' },
+                            { value: 'seerrDiscover', label: 'Seerr Discover' },
                         ]}
                         value={editedSection.type}
                         onChange={(value) => {
@@ -238,7 +315,8 @@ const SectionEditor = ({
                     {editedSection.type !== 'recentlyAdded' &&
                         editedSection.type !== 'mediaBar' &&
                         editedSection.type !== 'items' &&
-                        editedSection.type !== 'libraries' && (
+                        editedSection.type !== 'libraries' &&
+                        editedSection.type !== 'seerrDiscover' && (
                             <StringInput
                                 label={t('section_limit_label')}
                                 value={
@@ -255,6 +333,13 @@ const SectionEditor = ({
                                 placeholder={t('section_limit_placeholder')}
                             />
                         )}
+
+                    {editedSection.type === 'recentlyAdded' && (
+                        <RecentlyAddedConfigEditor
+                            section={editedSection}
+                            onChange={setEditedSection}
+                        />
+                    )}
 
                     {editedSection.type === 'mediaBar' && (
                         <>
@@ -294,6 +379,16 @@ const SectionEditor = ({
                                     })
                                 }
                             />
+                            <BooleanInput
+                                label={t('disable_trailer_playback', 'Disable Trailer Playback')}
+                                checked={(editedSection as any).disableTrailerPlayback || false}
+                                onChange={(value) =>
+                                    setEditedSection({
+                                        ...editedSection,
+                                        disableTrailerPlayback: value,
+                                    })
+                                }
+                            />
                         </>
                     )}
 
@@ -309,9 +404,39 @@ const SectionEditor = ({
                         />
                     )}
 
+                    {editedSection.type === 'seerrDiscover' && (
+                        <SelectInput
+                            label={t('seerr_discover_variant', 'Discovery List')}
+                            options={SEERR_DISCOVER_VARIANTS.map((variant) => ({
+                                value: variant,
+                                label:
+                                    variant === 'trending'
+                                        ? t('seerr_discover_trending', 'Trending')
+                                        : variant === 'popularMovies'
+                                          ? t('seerr_discover_popularMovies', 'Popular Movies')
+                                          : t('seerr_discover_popularSeries', 'Popular Series'),
+                            }))}
+                            value={(editedSection as any).variant || 'trending'}
+                            onChange={(value) =>
+                                setEditedSection({
+                                    ...editedSection,
+                                    variant: value as any,
+                                })
+                            }
+                        />
+                    )}
+
+                    {editedSection.type === 'recentEpisodes' && (
+                        <RecentEpisodesLibraryPicker
+                            section={editedSection}
+                            onChange={setEditedSection}
+                        />
+                    )}
+
                     {(editedSection.type === 'continueWatching' ||
                         editedSection.type === 'nextUp' ||
-                        editedSection.type === 'resume') && (
+                        editedSection.type === 'resume' ||
+                        editedSection.type === 'recentEpisodes') && (
                         <>
                             <SelectInput
                                 label={t('title_line')}
@@ -328,6 +453,16 @@ const SectionEditor = ({
                                     setEditedSection({
                                         ...editedSection,
                                         titleLine: value as any,
+                                    })
+                                }
+                            />
+                            <BooleanInput
+                                label={t('use_series_image', 'Use Series Thumbnail')}
+                                checked={(editedSection as any).useSeriesImage || false}
+                                onChange={(value) =>
+                                    setEditedSection({
+                                        ...editedSection,
+                                        useSeriesImage: value,
                                     })
                                 }
                             />
@@ -667,7 +802,14 @@ const StatsConsentSetting = () => {
 
 const SettingsPage = () => {
     const { t } = useTranslation('settings');
+    const queryClient = useQueryClient();
     const { config, loading, error } = useConfig();
+    const pluginStatus = usePelagicaPluginStatus();
+
+    useEffect(() => {
+        queryClient.invalidateQueries({ queryKey: ['config'] });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const { updateConfig, loading: updating } = useUpdateConfig();
     const [serverAddress, setServerAddress] = useState('');
     const [streamystatsUrl, setStreamystatsUrl] = useState('');
@@ -684,7 +826,14 @@ const SettingsPage = () => {
     const [showPosterTags, setShowPosterTags] = useState<boolean>(true);
     const [showGenreTags, setShowGenreTags] = useState<boolean>(true);
     const [topBarBehavior, setTopBarBehavior] = useState<string>('sticky');
+    const [showLogoInPlayerControls, setShowLogoInPlayerControls] = useState<boolean>(true);
+    const [playerControlsLogoSize, setPlayerControlsLogoSize] =
+        useState<PlayerControlsLogoSize>('medium');
     const [episodeDisplay, setEpisodeDisplay] = useState<EpisodeDisplay>('row');
+    const [seriesView, setSeriesView] = useState<SeriesView>('episodes');
+    const [autoPlayTrailers, setAutoPlayTrailers] = useState<boolean>(false);
+    const [showCollections, setShowCollections] = useState<boolean>(true);
+    const [collectionSort, setCollectionSort] = useState<CollectionSortOption>('PremiereDateAsc');
     const [showWatchlistButton, setShowWatchlistButton] = useState<boolean>(false);
     const [showDownloadButton, setShowDownloadButton] = useState<boolean>(false);
     const [favoriteButton, setFavoriteButton] = useState<string[]>([]);
@@ -705,15 +854,6 @@ const SettingsPage = () => {
     const [links, setLinks] = useState<ConfigLink[]>([]);
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'general';
-
-    const moveSection = (index: number, direction: -1 | 1) => {
-        const newIndex = index + direction;
-        if (newIndex < 0 || newIndex >= homeScreenSections.length) return;
-        const updated = [...homeScreenSections];
-        const [moved] = updated.splice(index, 1);
-        updated.splice(newIndex, 0, moved);
-        setHomeScreenSections(updated);
-    };
 
     const moveLink = (index: number, direction: -1 | 1) => {
         const newIndex = index + direction;
@@ -741,7 +881,13 @@ const SettingsPage = () => {
         setShowPosterTags(config?.showPosterTags ?? true);
         setShowGenreTags(config?.showGenreTags ?? true);
         setTopBarBehavior(config?.topBarBehavior || 'sticky');
+        setShowLogoInPlayerControls(config?.showLogoInPlayerControls ?? true);
+        setPlayerControlsLogoSize(config?.playerControlsLogoSize || 'medium');
         setEpisodeDisplay(config?.itemPage?.episodeDisplay || 'row');
+        setSeriesView(config?.itemPage?.seriesView || 'episodes');
+        setAutoPlayTrailers(config?.itemPage?.autoPlayTrailers ?? false);
+        setShowCollections(config?.itemPage?.showCollections ?? true);
+        setCollectionSort(config?.itemPage?.collectionSort || 'PremiereDateAsc');
         setShowWatchlistButton(config?.itemPage?.showWatchlistButton || false);
         setShowDownloadButton(config?.itemPage?.showDownloadButton || false);
         setFavoriteButton(config?.itemPage?.favoriteButton || []);
@@ -767,7 +913,13 @@ const SettingsPage = () => {
         config?.showPosterTags,
         config?.showGenreTags,
         config?.topBarBehavior,
+        config?.showLogoInPlayerControls,
+        config?.playerControlsLogoSize,
         config?.itemPage?.episodeDisplay,
+        config?.itemPage?.seriesView,
+        config?.itemPage?.autoPlayTrailers,
+        config?.itemPage?.showCollections,
+        config?.itemPage?.collectionSort,
         config?.itemPage?.showWatchlistButton,
         config?.itemPage?.showDownloadButton,
         config?.itemPage?.favoriteButton,
@@ -781,49 +933,27 @@ const SettingsPage = () => {
     ]);
 
     const handleBrandingLogoUpload = async (mode: 'light' | 'dark', file: File) => {
-        const formData = new FormData();
-        formData.append('logo', file);
-
-        try {
-            const response = await fetch('/api/branding/logo/' + mode, {
-                method: 'POST',
-                headers: {
-                    Authorization: getAuthorizationHeader(),
-                },
-                body: formData,
-            });
-
-            if (!response.ok) throw new Error('Upload failed');
-
-            const data = await response.json();
-            if (mode === 'light') {
-                setLogoLightUrl(data.url);
-                setLogoLightFile(null);
-            } else {
-                setLogoDarkUrl(data.url);
-                setLogoDarkFile(null);
-            }
-            toast.success(t('upload_success'));
-        } catch {
-            toast.error(t('upload_error'));
+        const serverUrl = getServerUrl();
+        if (!serverUrl) {
+            throw new Error('Server URL not set');
         }
+
+        await uploadPluginLogo(serverUrl, mode, file);
+
+        const uploadedUrl = `${getPluginLogoUrl(serverUrl, mode)}?v=${Date.now()}`;
+        const key = mode === 'light' ? 'logoLightUrl' : 'logoDarkUrl';
+        if (mode === 'light') {
+            setLogoLightUrl(uploadedUrl);
+            setLogoLightFile(null);
+        } else {
+            setLogoDarkUrl(uploadedUrl);
+            setLogoDarkFile(null);
+        }
+        await updateConfig({ ...config, [key]: uploadedUrl });
     };
 
     const handleRemoveBrandingLogo = async (mode: 'light' | 'dark') => {
-        try {
-            const response = await fetch('/api/branding/logo/' + mode, {
-                method: 'DELETE',
-                headers: {
-                    Authorization: getAuthorizationHeader(),
-                },
-            });
-
-            if (!response.ok) throw new Error('Delete failed');
-            toast.success(t('remove_success'));
-        } catch {
-            toast.error(t('remove_error'));
-        }
-
+        const key = mode === 'light' ? 'logoLightUrl' : 'logoDarkUrl';
         if (mode === 'light') {
             setLogoLightUrl('');
             setLogoLightFile(null);
@@ -831,6 +961,7 @@ const SettingsPage = () => {
             setLogoDarkUrl('');
             setLogoDarkFile(null);
         }
+        await updateConfig({ ...config, [key]: '' });
     };
 
     const handleUpdateConfig = async () => {
@@ -854,6 +985,8 @@ const SettingsPage = () => {
                     showPosterTags,
                     showGenreTags,
                     topBarBehavior: topBarBehavior as any,
+                    showLogoInPlayerControls,
+                    playerControlsLogoSize,
                     homeScreenSections,
                     serverName,
                     logoLightUrl,
@@ -862,6 +995,10 @@ const SettingsPage = () => {
                     itemPage: {
                         ...config.itemPage,
                         episodeDisplay,
+                        seriesView,
+                        autoPlayTrailers,
+                        showCollections,
+                        collectionSort,
                         showWatchlistButton,
                         showDownloadButton,
                         favoriteButton:
@@ -895,7 +1032,7 @@ const SettingsPage = () => {
             return a.label.localeCompare(b.label);
         });
 
-    if (loading) {
+    if (loading || pluginStatus.status === 'checking') {
         return (
             <Page title={t('title')} requiresAuth>
                 <SettingsSkeleton />
@@ -907,6 +1044,20 @@ const SettingsPage = () => {
         return (
             <Page title={t('title')} requiresAuth>
                 Error loading settings.
+            </Page>
+        );
+    }
+
+    if (pluginStatus.status !== 'active') {
+        return (
+            <Page title={t('title')} requireAdmin requiresAuth>
+                <PluginRequiredNotice
+                    status={pluginStatus.status}
+                    installing={pluginStatus.installing}
+                    restarting={pluginStatus.restarting}
+                    onInstall={pluginStatus.install}
+                    onRestart={pluginStatus.restart}
+                />
             </Page>
         );
     }
@@ -1199,6 +1350,24 @@ const SettingsPage = () => {
                         onChange={setTopBarBehavior}
                         placeholder="Select Top Bar Behavior"
                     />
+                    <BooleanInput
+                        label={t('show_logo_in_player_controls_label', 'Show Logo in Player Controls')}
+                        checked={showLogoInPlayerControls}
+                        onChange={setShowLogoInPlayerControls}
+                    />
+                    {showLogoInPlayerControls && (
+                        <SelectInput
+                            label={t('player_controls_logo_size_label', 'Player Logo Size')}
+                            options={PLAYER_CONTROLS_LOGO_SIZES.map((size) => ({
+                                value: size,
+                                label: t(size),
+                            }))}
+                            value={playerControlsLogoSize}
+                            onChange={(value) =>
+                                setPlayerControlsLogoSize(value as PlayerControlsLogoSize)
+                            }
+                        />
+                    )}
 
                     <h2 className="mt-6 mb-2 text-xl font-semibold leading-none tracking-tight">
                         {t('usage_statistics')}
@@ -1221,72 +1390,11 @@ const SettingsPage = () => {
                                 {t('no_sections_configured')}
                             </p>
                         ) : (
-                            homeScreenSections.map((section, index) => (
-                                <div
-                                    key={index}
-                                    className="flex flex-col sm:flex-row sm:items-center justify-between rounded-lg border p-4"
-                                >
-                                    <div className="flex flex-col flex-1">
-                                        <span className="font-semibold">
-                                            {section.title ||
-                                                t(`section_type_${section.type}`) ||
-                                                section.type}
-                                        </span>
-                                        <span className="text-sm text-muted-foreground">
-                                            {t(`section_type_${section.type}`)}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-2 sm:mt-0">
-                                        <Button
-                                            onClick={() => moveSection(index, -1)}
-                                            variant="ghost"
-                                            size="sm"
-                                            disabled={index === 0}
-                                        >
-                                            <ArrowUp className="h-4 w-4" />
-                                        </Button>
-                                        <Button
-                                            onClick={() => moveSection(index, 1)}
-                                            variant="ghost"
-                                            size="sm"
-                                            disabled={index === homeScreenSections.length - 1}
-                                        >
-                                            <ArrowDown className="h-4 w-4" />
-                                        </Button>
-                                        <Switch
-                                            checked={section.enabled !== false}
-                                            onCheckedChange={(checked) => {
-                                                const updated = [...homeScreenSections];
-                                                updated[index] = {
-                                                    ...updated[index],
-                                                    enabled: checked,
-                                                };
-                                                setHomeScreenSections(updated);
-                                            }}
-                                            className="mr-2"
-                                        />
-                                        <Button
-                                            onClick={() => setEditingIndex(index)}
-                                            variant="ghost"
-                                            size="sm"
-                                        >
-                                            <Edit className="h-4 w-4" />
-                                        </Button>
-                                        <Button
-                                            onClick={() => {
-                                                setHomeScreenSections(
-                                                    homeScreenSections.filter((_, i) => i !== index)
-                                                );
-                                            }}
-                                            variant="ghost"
-                                            size="sm"
-                                            className="text-destructive hover:text-destructive"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))
+                            <SortableHomeSectionsList
+                                sections={homeScreenSections}
+                                onChange={setHomeScreenSections}
+                                onEdit={setEditingIndex}
+                            />
                         )}
                     </div>
                     <Button
@@ -1321,6 +1429,48 @@ const SettingsPage = () => {
                         onChange={(value) => setEpisodeDisplay(value as 'grid' | 'row')}
                         description={t('episode_display_description')}
                     />
+                    <SelectInput
+                        label={t('series_view_label', 'Series Page View')}
+                        options={SERIES_VIEWS.map((view) => ({
+                            value: view,
+                            label:
+                                view === 'episodes'
+                                    ? t('series_view_episodes', 'Episodes')
+                                    : t('series_view_seasons', 'Seasons Grid'),
+                        }))}
+                        value={seriesView}
+                        onChange={(value) => setSeriesView(value as SeriesView)}
+                        description={t(
+                            'series_view_description',
+                            'Choose whether series pages show episodes directly or a grid of season posters.'
+                        )}
+                    />
+                    <BooleanInput
+                        label={t('autoplay_trailers_label', 'Autoplay local trailers in item backdrop')}
+                        checked={autoPlayTrailers}
+                        onChange={setAutoPlayTrailers}
+                    />
+                    <BooleanInput
+                        label={t('show_collections_label', 'Show collection rows on item pages')}
+                        checked={showCollections}
+                        onChange={setShowCollections}
+                    />
+                    {showCollections && (
+                        <SelectInput
+                            label={t('collection_sort_label', 'Collection Row Sort Order')}
+                            options={COLLECTION_SORT_OPTIONS.map((opt) => ({
+                                value: opt,
+                                label:
+                                    opt === 'PremiereDateAsc'
+                                        ? t('collection_sort_PremiereDateAsc', 'Release Date (Oldest First)')
+                                        : opt === 'PremiereDateDesc'
+                                          ? t('collection_sort_PremiereDateDesc', 'Release Date (Newest First)')
+                                          : t('collection_sort_Random', 'Random'),
+                            }))}
+                            value={collectionSort}
+                            onChange={(value) => setCollectionSort(value as CollectionSortOption)}
+                        />
+                    )}
                     <BooleanInput
                         label={t('show_watchlist_button_label')}
                         checked={showWatchlistButton}

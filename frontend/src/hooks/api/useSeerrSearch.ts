@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useConfig } from './useConfig';
-import { getUsername, getPassword } from '@/utils/localstorageCredentials';
+import { seerrFetch } from '@/api/seerrClient';
 
 export interface SeerrResult {
     id: number;
@@ -37,19 +37,10 @@ export function useSeerrSearch(query: string, usernameFromUi?: string) {
                 return { page: 1, totalPages: 0, totalResults: 0, results: [] };
             }
 
-            const username = usernameFromUi || getUsername() || '';
-            const password = getPassword() || '';
-
-            const url = new URL('/api/seerr/search', window.location.origin);
-            url.searchParams.set('query', encodeURIComponent(query.trim()));
-
-            const res = await fetch(url.toString(), {
-                method: 'GET',
-                headers: {
-                    'X-Seerr-Username': username,
-                    'X-Seerr-Password': password,
-                },
-            });
+            const res = await seerrFetch(
+                `/api/seerr/search?query=${encodeURIComponent(query.trim())}`,
+                { username: usernameFromUi }
+            );
 
             if (!res.ok) {
                 const errBody = await res.json().catch(() => null);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import videojs from 'video.js';
 import 'video.js/dist/video-js.css';
+import JASSUB from 'jassub';
 import { Loader2 } from 'lucide-react';
 
 type VideoJsPlayer = ReturnType<typeof videojs>;
@@ -10,6 +11,7 @@ export interface SubtitleTrack {
     srclang: string;
     label: string;
     default?: boolean;
+    format?: 'vtt' | 'ass';
 }
 
 interface VideoPlayerProps {
@@ -18,8 +20,9 @@ interface VideoPlayerProps {
     poster?: string;
     startTicks: number;
     subtitles?: SubtitleTrack[];
+    subtitleFonts?: string[];
     onReady?: (player: VideoJsPlayer) => void;
-    isAudioSwitchRef: React.MutableRefObject<boolean>;
+    pendingAudioSwitchSeekRef: React.MutableRefObject<number | null>;
     subtitleTrackIndex: number | null;
     subtitleDelay: number;
     onError?: (error: any) => void;
@@ -95,20 +98,30 @@ const VideoPlayer = ({
     poster,
     startTicks,
     subtitles,
+    subtitleFonts,
     onReady,
-    isAudioSwitchRef,
+    pendingAudioSwitchSeekRef,
     subtitleTrackIndex,
     subtitleDelay,
     onError,
 }: VideoPlayerProps) => {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const playerRef = useRef<VideoJsPlayer | null>(null);
-    const initialStartTicksRef = useRef(startTicks);
+    const assRendererRef = useRef<JASSUB | null>(null);
+    const startTicksRef = useRef(startTicks);
     const hasSeekedRef = useRef(false);
     const [isBuffering, setIsBuffering] = useState(true);
     const [isPlayerInitialized, setIsPlayerInitialized] = useState(false);
     const [prevSrc, setPrevSrc] = useState(src);
     const [resolvedSubtitles, setResolvedSubtitles] = useState<SubtitleTrack[]>([]);
+
+    useEffect(() => {
+        startTicksRef.current = startTicks;
+    }, [startTicks]);
+
+    useEffect(() => {
+        hasSeekedRef.current = false;
+    }, [src]);
 
     if (src !== prevSrc) {
         setPrevSrc(src);
@@ -128,6 +141,9 @@ const VideoPlayer = ({
         const resolveTracks = async () => {
             const resolved = await Promise.all(
                 subtitles.map(async (track): Promise<SubtitleTrack> => {
+                    if (track.format === 'ass') {
+                        return track;
+                    }
                     if (track.src && (track.src.includes('/Subtitles/') || track.src.includes('.vtt'))) {
                         try {
                             const res = await window.fetch(track.src);
@@ -254,6 +270,10 @@ const VideoPlayer = ({
         });
 
         return () => {
+            if (assRendererRef.current) {
+                assRendererRef.current.destroy().catch(() => {});
+                assRendererRef.current = null;
+            }
             if (playerRef.current) {
                 const p = playerRef.current;
                 p.off('waiting', handleWaiting);
@@ -285,45 +305,47 @@ const VideoPlayer = ({
 
         let seekTo: number | null = null;
 
-        if (isAudioSwitchRef.current) {
-            seekTo = player.currentTime() || null;
-            isAudioSwitchRef.current = false;
-        } else if (!hasSeekedRef.current && initialStartTicksRef.current > 0) {
-            seekTo = initialStartTicksRef.current / 10_000_000;
+        if (pendingAudioSwitchSeekRef.current !== null) {
+            seekTo = pendingAudioSwitchSeekRef.current;
+            pendingAudioSwitchSeekRef.current = null;
+        } else if (!hasSeekedRef.current && startTicksRef.current > 0) {
+            seekTo = startTicksRef.current / 10_000_000;
             hasSeekedRef.current = true;
         } else if (!hasSeekedRef.current) {
             hasSeekedRef.current = true;
         }
 
-        let hasApplied = false;
-        const applySeekAndPlay = () => {
-            if (hasApplied) return;
-            hasApplied = true;
-            if (seekTo !== null && seekTo > 0) {
+        player.pause();
+        player.src({ src, type: srcType });
+
+        if (seekTo !== null && seekTo > 0) {
+            const target = seekTo;
+            const seekOnCanPlay = () => {
                 try {
-                    player.currentTime(seekTo);
+                    player.currentTime(target);
                 } catch (e) {
                     console.warn('[VideoPlayer] Seek error:', e);
                 }
-            }
-            player.play()?.catch((err) => {
-                console.error('[VideoPlayer] Play error:', err);
-                setIsBuffering(false);
-            });
-        };
+                player.play()?.catch((err) => {
+                    console.error('[VideoPlayer] Play error:', err);
+                    setIsBuffering(false);
+                });
+            };
 
-        player.one('loadedmetadata', applySeekAndPlay);
-        player.one('canplay', applySeekAndPlay);
-        player.one('playing', applySeekAndPlay);
+            player.one('canplay', seekOnCanPlay);
 
-        player.pause();
-        player.src({ src, type: srcType });
-        player.load();
-
-        if (player.readyState() >= 1) {
-            applySeekAndPlay();
+            return () => {
+                if (!player.isDisposed?.()) {
+                    player.off('canplay', seekOnCanPlay);
+                }
+            };
         }
-    }, [src, srcType, isAudioSwitchRef, isPlayerInitialized]);
+
+        player.play()?.catch((err) => {
+            console.error('[VideoPlayer] Play error:', err);
+            setIsBuffering(false);
+        });
+    }, [src, srcType, pendingAudioSwitchSeekRef, isPlayerInitialized]);
 
     useEffect(() => {
         if (!playerRef.current) return;
@@ -332,12 +354,16 @@ const VideoPlayer = ({
 
         const addSubtitles = (activeIndex: number | null) => {
             const tracks = player.remoteTextTracks();
+            const vttEntries = resolvedSubtitles
+                .map((subtitle, originalIndex) => ({ subtitle, originalIndex }))
+                .filter((entry) => entry.subtitle.format !== 'ass');
+
             let needsRebuild = false;
-            if (tracks.tracks_.length !== (resolvedSubtitles?.length || 0)) {
+            if (tracks.tracks_.length !== vttEntries.length) {
                 needsRebuild = true;
             } else {
                 for (let i = 0; i < tracks.tracks_.length; i++) {
-                    if (tracks.tracks_[i].src !== resolvedSubtitles[i].src) {
+                    if (tracks.tracks_[i].src !== vttEntries[i].subtitle.src) {
                         needsRebuild = true;
                         break;
                     }
@@ -345,33 +371,31 @@ const VideoPlayer = ({
             }
 
             if (needsRebuild) {
-                while (tracks.tracks_.length > 0) {
-                    const track = tracks.tracks_[0];
+                for (let i = tracks.tracks_.length - 1; i >= 0; i--) {
+                    const track = tracks.tracks_[i];
                     if (track) player.removeRemoteTextTrack(track);
                 }
 
-                if (resolvedSubtitles && resolvedSubtitles.length > 0) {
-                    resolvedSubtitles.forEach((subtitle, index) => {
-                        player.addRemoteTextTrack(
-                            {
-                                kind: 'subtitles',
-                                src: subtitle.src,
-                                srclang: subtitle.srclang,
-                                label: subtitle.label,
-                                default: subtitle.default,
-                            },
-                            false
-                        );
+                vttEntries.forEach(({ subtitle, originalIndex }, vttIndex) => {
+                    player.addRemoteTextTrack(
+                        {
+                            kind: 'subtitles',
+                            src: subtitle.src,
+                            srclang: subtitle.srclang,
+                            label: subtitle.label,
+                            default: subtitle.default,
+                        },
+                        false
+                    );
 
-                        const addedTrack = player.remoteTextTracks().tracks_[index];
-                        if (addedTrack) {
-                            addedTrack.mode = index === activeIndex ? 'showing' : 'disabled';
-                        }
-                    });
-                }
+                    const addedTrack = player.remoteTextTracks().tracks_[vttIndex];
+                    if (addedTrack) {
+                        addedTrack.mode = originalIndex === activeIndex ? 'showing' : 'disabled';
+                    }
+                });
             } else {
                 for (let i = 0; i < tracks.tracks_.length; i++) {
-                    const mode = i === activeIndex ? 'showing' : 'disabled';
+                    const mode = vttEntries[i].originalIndex === activeIndex ? 'showing' : 'disabled';
                     if (tracks.tracks_[i].mode !== mode) {
                         tracks.tracks_[i].mode = mode;
                     }
@@ -394,15 +418,62 @@ const VideoPlayer = ({
     }, [resolvedSubtitles, src, subtitleTrackIndex]);
 
     useEffect(() => {
+        if (!playerRef.current || !isPlayerInitialized) return;
+
+        const videoEl = playerRef.current.el()?.querySelector('video');
+        if (!videoEl) return;
+
+        const activeTrack =
+            subtitleTrackIndex !== null ? (subtitles?.[subtitleTrackIndex] ?? null) : null;
+
+        if (!assRendererRef.current) {
+            if (!activeTrack || activeTrack.format !== 'ass') return;
+
+            try {
+                const renderer = new JASSUB({
+                    video: videoEl,
+                    subUrl: activeTrack.src,
+                    fonts: subtitleFonts,
+                    timeOffset: -subtitleDelay,
+                });
+                assRendererRef.current = renderer;
+            } catch (error) {
+                console.error('[VideoPlayer] Failed to initialize JASSUB:', error);
+            }
+            return;
+        }
+
+        const renderer = assRendererRef.current;
+        renderer.timeOffset = -subtitleDelay;
+        renderer.ready
+            .then(() => {
+                if (assRendererRef.current !== renderer) return;
+
+                if (!activeTrack || activeTrack.format !== 'ass') {
+                    renderer.renderer.freeTrack();
+                } else {
+                    renderer.renderer.setTrackByUrl(activeTrack.src);
+                }
+            })
+            .catch((error) => console.error('[VideoPlayer] Error updating ASS subtitles:', error));
+    }, [subtitleTrackIndex, subtitles, subtitleFonts, subtitleDelay, isPlayerInitialized]);
+
+    useEffect(() => {
         if (!playerRef.current) return;
         const player = playerRef.current;
         const tracks = player.remoteTextTracks();
-        
+        const vttEntries = resolvedSubtitles
+            .map((subtitle, originalIndex) => ({ subtitle, originalIndex }))
+            .filter((entry) => entry.subtitle.format !== 'ass');
+
         let activeTrack: any = null;
         if (subtitleTrackIndex !== null && subtitleTrackIndex >= 0) {
-            activeTrack = tracks.tracks_[subtitleTrackIndex];
+            const vttIndex = vttEntries.findIndex((e) => e.originalIndex === subtitleTrackIndex);
+            if (vttIndex >= 0) {
+                activeTrack = tracks.tracks_[vttIndex];
+            }
         }
-        
+
         if (activeTrack) {
             adjustTrackCues(activeTrack, subtitleDelay);
         }

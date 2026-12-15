@@ -9,6 +9,7 @@ import { getUserId } from '@/utils/localstorageCredentials';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import FilmographyRow from './FilmographyRow';
+import SeerrPersonCreditsRow from './SeerrPersonCreditsRow';
 import type { TFunction } from 'i18next';
 import { Button } from '@/components/ui/button';
 import { ImageOff } from 'lucide-react';
@@ -74,7 +75,11 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
             <div className="fixed top-0 left-0 w-full h-full -z-20 overflow-hidden">
                 <div className="absolute inset-0">
                     <img
-                        src={getPrimaryImageUrl(item.Id || '', undefined, item.ImageTags?.Primary)}
+                        src={getPrimaryImageUrl(
+                            item.Id || '',
+                            { width: 400, height: 600 },
+                            item.ImageTags?.Primary
+                        )}
                         alt={item.Name + ' Backdrop'}
                         className="w-full h-full object-cover blur-3xl scale-110 opacity-40"
                     />
@@ -103,7 +108,7 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
                                 <img
                                     src={getPrimaryImageUrl(
                                         item.Id || '',
-                                        undefined,
+                                        { width: 576, height: 864 },
                                         item.ImageTags?.Primary
                                     )}
                                     alt={item.Name + ' Primary'}
@@ -166,6 +171,12 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
                     personId={item.Id || ''}
                     title={<h3 className="text-3xl font-bold">{t('filmography')}</h3>}
                 />
+                {item.ProviderIds?.Tmdb && (
+                    <SeerrPersonCreditsRow
+                        tmdbPersonId={item.ProviderIds.Tmdb}
+                        title={<h3 className="text-3xl font-bold">{t('known_for', 'Known For')}</h3>}
+                    />
+                )}
             </div>
         </div>
     );

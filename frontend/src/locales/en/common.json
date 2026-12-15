@@ -6,5 +6,8 @@
     "stats_consent_reject": "No thanks",
     "stats_consent_accept": "Accept",
     "movie": "Movie",
-    "tv_show": "TV Show"
+    "tv_show": "TV Show",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving..."
 }

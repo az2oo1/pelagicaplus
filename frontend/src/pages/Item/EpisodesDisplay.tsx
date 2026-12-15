@@ -25,8 +25,12 @@ const EpisodeCardImage = memo(
                 <img
                     src={
                         episode.SeriesId
-                            ? getPrimaryImageUrl(episode.Id!, { width: 416 })
-                            : getThumbUrl(episode.Id!, { width: 416 })
+                            ? getPrimaryImageUrl(
+                                  episode.Id!,
+                                  { width: 416 },
+                                  episode.ImageTags?.Primary
+                              )
+                            : getThumbUrl(episode.Id!, { width: 416 }, episode.ImageTags?.Thumb)
                     }
                     alt={episode.Name || ''}
                     className={cn(
@@ -152,17 +156,19 @@ EpisodeComponent.displayName = 'EpisodeComponent';
 
 const EpisodesGrid = memo(
     ({
+        seriesId,
         seasonId,
         title,
         seasonsLoading,
     }: {
+        seriesId: string | null | undefined;
         seasonId: string;
         title?: React.ReactNode;
         seasonsLoading?: boolean;
     }) => {
         const navigate = useNavigate();
         const location = useLocation();
-        const { data: episodes, isLoading, error } = useEpisodes(seasonId);
+        const { data: episodes, isLoading, error } = useEpisodes(seriesId, seasonId);
 
         if (isLoading || seasonsLoading) {
             return (
@@ -201,17 +207,19 @@ EpisodesGrid.displayName = 'EpisodesGrid';
 
 const EpisodesRow = memo(
     ({
+        seriesId,
         seasonId,
         title,
         seasonsLoading,
     }: {
+        seriesId: string | null | undefined;
         seasonId: string;
         title?: React.ReactNode;
         seasonsLoading?: boolean;
     }) => {
         const navigate = useNavigate();
         const location = useLocation();
-        const { data: episodes, isLoading, error } = useEpisodes(seasonId);
+        const { data: episodes, isLoading, error } = useEpisodes(seriesId, seasonId);
 
         if (isLoading || seasonsLoading) {
             return (
@@ -256,19 +264,36 @@ const EpisodesRow = memo(
 EpisodesRow.displayName = 'EpisodesRow';
 
 const EpisodesDisplay = ({
+    seriesId,
     seasonId,
     title,
     seasonsLoading,
     episodeDisplay,
 }: {
+    seriesId: string | null | undefined;
     seasonId: string;
     title?: React.ReactNode;
     seasonsLoading?: boolean;
     episodeDisplay: EpisodeDisplay;
 }) => {
     if (episodeDisplay === 'grid')
-        return <EpisodesGrid seasonId={seasonId} title={title} seasonsLoading={seasonsLoading} />;
-    else return <EpisodesRow seasonId={seasonId} title={title} seasonsLoading={seasonsLoading} />;
+        return (
+            <EpisodesGrid
+                seriesId={seriesId}
+                seasonId={seasonId}
+                title={title}
+                seasonsLoading={seasonsLoading}
+            />
+        );
+    else
+        return (
+            <EpisodesRow
+                seriesId={seriesId}
+                seasonId={seasonId}
+                title={title}
+                seasonsLoading={seasonsLoading}
+            />
+        );
 };
 
 export default EpisodesDisplay;

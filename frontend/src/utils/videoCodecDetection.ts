@@ -1,6 +1,8 @@
 interface CodecSupport {
     av1: boolean;
     hevc: boolean;
+    hevcMain: boolean;
+    hevcMain10: boolean;
     vp9: boolean;
     h264: boolean;
 }
@@ -29,15 +31,20 @@ export function detectSupportedCodecs(): CodecSupport {
         return cachedCodecSupport;
     }
 
+    const hevcMain =
+        canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"') || // Main profile
+        canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'); // Main profile (alternative)
+    const hevcMain10 =
+        canPlayType('video/mp4; codecs="hev1.2.4.L93.B0"') || // Main 10 profile
+        canPlayType('video/mp4; codecs="hvc1.2.4.L93.B0"'); // Main 10 profile (alternative)
+
     const support: CodecSupport = {
         av1:
             canPlayType('video/mp4; codecs="av01.0.05M.08"') || // Main profile, level 3.0
             canPlayType('video/webm; codecs="av01.0.05M.08"'),
-        hevc:
-            canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"') || // Main profile
-            canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') || // Main profile (alternative)
-            canPlayType('video/mp4; codecs="hev1.2.4.L93.B0"') || // Main 10 profile
-            canPlayType('video/mp4; codecs="hvc1.2.4.L93.B0"'), // Main 10 profile (alternative)
+        hevc: hevcMain || hevcMain10,
+        hevcMain,
+        hevcMain10,
         vp9:
             canPlayType('video/webm; codecs="vp9"') ||
             canPlayType('video/webm; codecs="vp09.00.10.08"'), // Profile 0, level 1.0

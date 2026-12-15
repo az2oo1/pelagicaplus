@@ -10,6 +10,8 @@ import {
     Globe,
     Home,
     House,
+    ImagePlus,
+    KeyRound,
     Laptop,
     Library,
     LogOut,
@@ -90,14 +92,22 @@ import {
     saveLocalTheme,
 } from '@/utils/localTheme';
 import { useThemes } from '@/hooks/api/themes/useThemes';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { FlagIcon } from './FlagIcon';
+import { useUploadUserImage } from '@/hooks/api/images/useUploadUserImage';
+import { AvatarCropDialog } from './AvatarCropDialog';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
 
 const AuthorizeQuickConnectDialog = ({
     onAuthorize,
+    onReset,
     isLoading,
     hasSuccess,
     hasError,
 }: {
     onAuthorize: (code: string) => void;
+    onReset: () => void;
     isLoading: boolean;
     hasSuccess: boolean;
     hasError: boolean;
@@ -153,7 +163,13 @@ const AuthorizeQuickConnectDialog = ({
     }, [hasError, code.length]);
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (nextOpen) onReset();
+                setOpen(nextOpen);
+            }}
+        >
             <DialogTrigger asChild>
                 <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
                     <Fingerprint className="text-muted-foreground" />
@@ -269,6 +285,7 @@ const LanguageCombobox = ({
 const UserMenu = () => {
     const { t } = useTranslation('sidebar');
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { theme, setTheme } = useTheme();
     const { data: user } = useCurrentUser();
     const updateUserConfiguration = useUpdateUserConfiguration();
@@ -284,6 +301,9 @@ const UserMenu = () => {
     const { data: themes, isLoading: isLoadingThemes } = useThemes();
     const { config } = useConfig();
     const [seerrPassword, setSeerrPasswordState] = useState(getPassword() || '');
+    const uploadUserImage = useUploadUserImage();
+    const avatarInputRef = useRef<HTMLInputElement>(null);
+    const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
 
     const onAuthorizeQuickConnect = (code: string) => {
         setQuickConnectLoading(true);
@@ -308,7 +328,7 @@ const UserMenu = () => {
 
     if (!user?.Id) return null;
 
-    const profileImageUrl = getUserProfileImageUrl(user.Id);
+    const profileImageUrl = getUserProfileImageUrl(user.Id, user.PrimaryImageTag);
     const userName = user?.Name || t('unknown_user');
     const isAdmin = user?.Policy?.IsAdministrator;
     const initials = userName
@@ -318,6 +338,39 @@ const UserMenu = () => {
         .toUpperCase();
 
     return (
+        <>
+            <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) setPendingAvatarFile(file);
+                }}
+            />
+            <AvatarCropDialog
+                file={pendingAvatarFile}
+                userName={userName}
+                isUploading={uploadUserImage.isPending}
+                onCancel={() => setPendingAvatarFile(null)}
+                onConfirm={(croppedFile) => {
+                    if (!user.Id) return;
+                    uploadUserImage.mutate(
+                        { userId: user.Id, file: croppedFile },
+                        {
+                            onSuccess: () => {
+                                setPendingAvatarFile(null);
+                                toast.success(t('avatar_updated'));
+                            },
+                            onError: () => {
+                                toast.error(t('avatar_update_failed'));
+                            },
+                        }
+                    );
+                }}
+            />
         <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
                 <Button
@@ -405,11 +458,7 @@ const UserMenu = () => {
                                     key={code}
                                     onClick={() => i18n.changeLanguage(code)}
                                 >
-                                    <img
-                                        src={`https://flagcdn.com/${flag}.svg`}
-                                        className="inline h-4 w-6 object-cover"
-                                        alt={flag}
-                                    />
+                                    <FlagIcon countryCode={flag} />
                                     {label}
                                 </DropdownMenuItem>
                             ))}
@@ -522,8 +571,30 @@ const UserMenu = () => {
 
                 <DropdownMenuSeparator />
 
+                <DropdownMenuItem
+                    onClick={() => avatarInputRef.current?.click()}
+                    disabled={uploadUserImage.isPending}
+                >
+                    <ImagePlus className="text-muted-foreground" />
+                    {t('change_avatar')}
+                </DropdownMenuItem>
+
+                <ChangePasswordDialog
+                    trigger={
+                        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                            <KeyRound className="text-muted-foreground" />
+                            {t('change_password')}
+                        </DropdownMenuItem>
+                    }
+                />
+
                 <AuthorizeQuickConnectDialog
                     onAuthorize={onAuthorizeQuickConnect}
+                    onReset={() => {
+                        setQuickConnectLoading(false);
+                        setQuickConnectSuccess(false);
+                        setQuickConnectError(false);
+                    }}
                     isLoading={quickConnectLoading}
                     hasSuccess={quickConnectSuccess}
                     hasError={quickConnectError}
@@ -544,8 +615,9 @@ const UserMenu = () => {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() => {
-                        logout();
-                        navigate('/login', { replace: true });
+                        logout(queryClient).finally(() => {
+                            navigate('/login', { replace: true });
+                        });
                     }}
                 >
                     <LogOut />
@@ -553,6 +625,7 @@ const UserMenu = () => {
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
+        </>
     );
 };
 

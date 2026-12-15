@@ -6,6 +6,7 @@ import PeopleRow from './PeopleRow';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 import MoreLikeThisRow from './MoreLikeThisRow';
+import CollectionRows from './CollectionRows';
 import type { AppConfig } from '@/hooks/api/useConfig';
 import DetailBadges from './DetailBadges';
 import MediaInfoDialog from '../../components/MediaInfoDialog';
@@ -14,6 +15,7 @@ import WatchListButton from '../../components/WatchlistButton';
 import PlayStateButton from '../../components/PlayStateButton';
 import { getUserId } from '@/utils/localstorageCredentials';
 import ItemAdminButton from '@/components/ItemAdminButton';
+import SeerrItemButton from '@/components/SeerrItemButton';
 import { useState } from 'react';
 import { TrailerButton } from '../../components/TrailerButton';
 import ItemDownloadButton from '../../components/ItemDownloadButton';
@@ -50,7 +52,13 @@ const MoviePage = ({ item, config }: MoviePageProps) => {
         item.UserData.PlaybackPositionTicks < item.RunTimeTicks;
 
     return (
-        <BaseMediaPage itemId={item.Id || ''} name={item.Name || ''} showLogo={false} topPadding={false}>
+        <BaseMediaPage
+            itemId={item.Id || ''}
+            name={item.Name || ''}
+            showLogo={false}
+            topPadding={false}
+            enableTrailer={config.itemPage?.autoPlayTrailers === true}
+        >
             <div className="pt-24 sm:pt-32 pb-12 px-4 sm:px-12 max-w-7xl mx-auto w-full flex flex-col gap-12">
                 <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start relative z-10 w-full">
                     {/* Left Column (Poster) */}
@@ -62,7 +70,7 @@ const MoviePage = ({ item, config }: MoviePageProps) => {
                                     <img
                                         src={getPrimaryImageUrl(
                                             item.Id || '',
-                                            undefined,
+                                            { width: 640, height: 960 },
                                             item.ImageTags?.Primary
                                         )}
                                         alt={item.Name + ' Primary'}
@@ -86,7 +94,7 @@ const MoviePage = ({ item, config }: MoviePageProps) => {
                         {/* Title Logo / Text */}
                         {!failedLogo && item.Id ? (
                             <img
-                                src={getLogoUrl(item.Id)}
+                                src={getLogoUrl(item.Id, { maxHeight: 150 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}
                                 className="h-16 sm:h-24 md:h-28 max-w-[85%] object-contain object-left mb-2"
                                 onError={() => setFailedLogo(true)}
@@ -126,6 +134,7 @@ const MoviePage = ({ item, config }: MoviePageProps) => {
                                 showDownloadButton={config.itemPage?.showDownloadButton}
                             />
                             <MediaInfoDialog streams={item.MediaStreams || []} path={item.MediaSources?.[0]?.Path || undefined} />
+                            <SeerrItemButton item={item} />
                             <ItemAdminButton item={item} showSubtitlesButton={true} />
                         </div>
 
@@ -233,6 +242,7 @@ const MoviePage = ({ item, config }: MoviePageProps) => {
                     title={<h3 className="text-3xl font-bold">{t('cast_and_crew')}</h3>}
                     people={item.People || []}
                 />
+                <CollectionRows itemId={item.Id || ''} config={config} />
                 <MoreLikeThisRow
                     title={<h3 className="text-3xl font-bold">{t('more_like_this')}</h3>}
                     itemId={item.Id || ''}

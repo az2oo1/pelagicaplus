@@ -34,6 +34,10 @@
           "description": "URL for the light mode logo",
           "type": "string"
         },
+        "playerControlsLogoSize": {
+          "$ref": "#/definitions/PlayerControlsLogoSize",
+          "description": "Size of the logo in the player controls"
+        },
         "seerrUrl": {
           "description": "Optional URL for Seerr integration",
           "type": "string"
@@ -56,6 +60,10 @@
         },
         "showGenreTags": {
           "description": "Whether to show genre tags on posters",
+          "type": "boolean"
+        },
+        "showLogoInPlayerControls": {
+          "description": "Whether to show the logo of the item in the player controls",
           "type": "boolean"
         },
         "showPauseOverlay": {
@@ -145,6 +153,14 @@
       ],
       "type": "string"
     },
+    "CollectionSortOption": {
+      "enum": [
+        "PremiereDateAsc",
+        "PremiereDateDesc",
+        "Random"
+      ],
+      "type": "string"
+    },
     "ConfigLink": {
       "properties": {
         "icon": {
@@ -207,6 +223,10 @@
         "type": {
           "const": "continueWatching",
           "type": "string"
+        },
+        "useSeriesImage": {
+          "description": "Whether to display series thumbnails instead of episode stills",
+          "type": "boolean"
         }
       },
       "required": [
@@ -228,6 +248,7 @@
         "ReleaseYearAndMonth",
         "ReleaseDate",
         "CommunityRating",
+        "CriticsRating",
         "PlayDuration",
         "PlayEnd",
         "SeasonCount",
@@ -310,6 +331,9 @@
           "$ref": "#/definitions/ResumeSection"
         },
         {
+          "$ref": "#/definitions/RecentEpisodesSection"
+        },
+        {
           "$ref": "#/definitions/GenresSection"
         },
         {
@@ -317,11 +341,22 @@
         },
         {
           "$ref": "#/definitions/StudiosSection"
+        },
+        {
+          "$ref": "#/definitions/SeerrDiscoverSection"
         }
       ]
     },
     "ItemPageSettings": {
       "properties": {
+        "autoPlayTrailers": {
+          "description": "Whether to autoplay a local trailer as a background video on item detail pages",
+          "type": "boolean"
+        },
+        "collectionSort": {
+          "$ref": "#/definitions/CollectionSortOption",
+          "description": "How to sort items within collection rows"
+        },
         "detailBadges": {
           "description": "Which badges to show on item detail pages",
           "items": {
@@ -339,6 +374,14 @@
             "$ref": "#/definitions/BaseItemKind"
           },
           "type": "array"
+        },
+        "seriesView": {
+          "$ref": "#/definitions/SeriesView",
+          "description": "Whether series pages show episodes directly or a grid of season posters"
+        },
+        "showCollections": {
+          "description": "Whether to show collection rows on movie and series detail pages",
+          "type": "boolean"
         },
         "showDownloadButton": {
           "description": "Whether to show the download button on item pages",
@@ -446,6 +489,10 @@
     "MediaBarSection": {
       "description": "A large carousel banner showcasing featured media with backdrop images",
       "properties": {
+        "disableTrailerPlayback": {
+          "description": "Whether to disable local trailer playback in the media bar",
+          "type": "boolean"
+        },
         "enabled": {
           "description": "Whether the section is enabled. Mostly intended for testing purposes",
           "type": "boolean"
@@ -511,6 +558,58 @@
         "type": {
           "const": "nextUp",
           "type": "string"
+        },
+        "useSeriesImage": {
+          "description": "Whether to display series thumbnails instead of episode stills",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "PlayerControlsLogoSize": {
+      "enum": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "type": "string"
+    },
+    "RecentEpisodesSection": {
+      "properties": {
+        "detailLine": {
+          "items": {
+            "$ref": "#/definitions/ContinueWatchingDetailLine"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "description": "Whether the section is enabled. Mostly intended for testing purposes",
+          "type": "boolean"
+        },
+        "libraryId": {
+          "description": "ID of the TV shows library to pull recent episodes from",
+          "type": "string"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "title": {
+          "description": "The title of the section",
+          "type": "string"
+        },
+        "titleLine": {
+          "$ref": "#/definitions/ContinueWatchingTitleLine"
+        },
+        "type": {
+          "const": "recentEpisodes",
+          "type": "string"
+        },
+        "useSeriesImage": {
+          "description": "Whether to display series thumbnails instead of episode stills",
+          "type": "boolean"
         }
       },
       "required": [
@@ -524,6 +623,13 @@
         "enabled": {
           "description": "Whether the section is enabled. Mostly intended for testing purposes",
           "type": "boolean"
+        },
+        "libraryIds": {
+          "description": "Library IDs to show. If empty or undefined, all libraries are shown",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "limit": {
           "description": "Maximum number of items to display",
@@ -626,6 +732,10 @@
         "type": {
           "const": "resume",
           "type": "string"
+        },
+        "useSeriesImage": {
+          "description": "Whether to display series thumbnails instead of episode stills",
+          "type": "boolean"
         }
       },
       "required": [
@@ -694,6 +804,46 @@
         }
       },
       "type": "object"
+    },
+    "SeerrDiscoverSection": {
+      "description": "A section showing a Seerr discovery list (trending, popular movies, popular series)",
+      "properties": {
+        "enabled": {
+          "description": "Whether the section is enabled. Mostly intended for testing purposes",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "The title of the section",
+          "type": "string"
+        },
+        "type": {
+          "const": "seerrDiscover",
+          "type": "string"
+        },
+        "variant": {
+          "$ref": "#/definitions/SeerrDiscoverVariant",
+          "description": "Which Seerr discovery list to show"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "SeerrDiscoverVariant": {
+      "enum": [
+        "trending",
+        "popularMovies",
+        "popularSeries"
+      ],
+      "type": "string"
+    },
+    "SeriesView": {
+      "enum": [
+        "episodes",
+        "seasons"
+      ],
+      "type": "string"
     },
     "StudiosSection": {
       "properties": {

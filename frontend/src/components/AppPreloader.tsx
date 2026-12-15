@@ -1,5 +1,7 @@
 import { type PropsWithChildren, useEffect, useState } from 'react';
 import type { AppConfig } from '@/hooks/api/useConfig';
+import { fetchPluginConfig } from '@/api/pelagicaPlugin';
+import { getServerUrl } from '@/utils/localstorageCredentials';
 import SplashScreen from './SplashScreen';
 
 export function AppPreloader({ children }: PropsWithChildren) {
@@ -27,15 +29,15 @@ export function AppPreloader({ children }: PropsWithChildren) {
 
             updateProgress(0, totalSteps, 'Initializing...');
 
-            // Step 1: Fetch Configuration (to discover custom logos if any)
+            // Step 1: Fetch Configuration from Pelagica Jellyfin plugin (to discover custom logos if any)
             let configData: Partial<AppConfig> | null = null;
-            try {
-                const configResponse = await fetch('/api/config');
-                if (configResponse.ok) {
-                    configData = await configResponse.json();
+            const serverUrl = getServerUrl();
+            if (serverUrl) {
+                try {
+                    configData = await fetchPluginConfig(serverUrl);
+                } catch (err) {
+                    console.warn('Preloader: Could not fetch plugin configuration', err);
                 }
-            } catch (err) {
-                console.warn('Preloader: Could not fetch configuration', err);
             }
             completedSteps++;
             updateProgress(completedSteps, totalSteps, 'Loading...');

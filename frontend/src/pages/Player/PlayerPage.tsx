@@ -4,11 +4,16 @@ import { getMediaInfoApi } from '@jellyfin/sdk/lib/utils/api/media-info-api';
 import { useReportPlaybackProgress } from '@/hooks/api/usePlaybackProgress';
 import { usePlaybackStart } from '@/hooks/api/usePlaybackStart';
 import { usePlaybackStop } from '@/hooks/api/usePlaybackStop';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import VideoPlayer, { type SubtitleTrack } from '@/pages/Player/VideoPlayer';
 import PlayerControls from '@/pages/Player/PlayerControls';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPrimaryImageUrl, getSubtitleUrl, getPlaybackStreamUrl } from '@/utils/jellyfinUrls';
+import {
+    getPrimaryImageUrl,
+    getSubtitleUrl,
+    getPlaybackStreamUrl,
+    getAttachmentUrl,
+} from '@/utils/jellyfinUrls';
 import { usePlaybackInfo } from '@/hooks/api/usePlaybackInfo';
 import { useMediaSegments } from '@/hooks/api/useMediaSegments';
 import { useAdjacentItems } from '@/hooks/api/useAdjacentItems';
@@ -23,15 +28,28 @@ import ContentAdvisoryOverlay from './ContentAdvisoryOverlay';
 
 const PLAYBACK_PROGRESS_REPORT_MIN_PLAYTIME_SECONDS = 5;
 const PLAYBACK_PROGRESS_REPORT_INTERVAL_MS = 5000;
+const FONT_ATTACHMENT_EXTENSION_PATTERN = /\.(ttf|otf|woff2?)$/i;
 
 export type VideoJsPlayer = ReturnType<typeof import('video.js').default>;
 
 const PlayerPage = () => {
     const params = useParams<{ itemId: string }>();
+    const [searchParams] = useSearchParams();
     const itemId = params.itemId;
+    const rawStartTicks = searchParams.get('startTicks');
+    const startTicksParam = rawStartTicks !== null ? Number(rawStartTicks) : NaN;
     const hasUserSelectedSubtitleRef = useRef(false);
     const hasUserSelectedAudioRef = useRef(false);
-    const [player, setPlayer] = useState<VideoJsPlayer | null>(null);
+    const [playerState, setPlayerState] = useState<{
+        itemId: string | undefined;
+        player: VideoJsPlayer;
+    } | null>(null);
+    const player = playerState && playerState.itemId === itemId ? playerState.player : null;
+    const handlePlayerReady = useCallback(
+        (readyPlayer: VideoJsPlayer) => setPlayerState({ itemId, player: readyPlayer }),
+        [itemId]
+    );
+    const [forceTranscode, setForceTranscode] = useState(false);
     const {
         data: userConfiguration,
         isLoading: isLoadingUserConfiguration,
@@ -107,7 +125,7 @@ const PlayerPage = () => {
     const containerRef = useRef<HTMLDivElement>(null);
     const progressReportingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const lastPositionRef = useRef<number>(0);
-    const isAudioSwitchRef = useRef(false);
+    const pendingAudioSwitchSeekRef = useRef<number | null>(null);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const {
         data: adjacentItems,
@@ -123,19 +141,18 @@ const PlayerPage = () => {
         data: playbackInfo,
         isLoading: isLoadingPlaybackInfo,
         error: playbackInfoError,
-    } = usePlaybackInfo(itemId, getUserId() || undefined, audioTrackIndex);
+    } = usePlaybackInfo(itemId, getUserId() || undefined, audioTrackIndex, forceTranscode);
 
     const playSessionId = playbackInfo?.playSessionId || '';
     const liveStreamId = playbackInfo?.mediaSource?.LiveStreamId || null;
 
-    const [forceTranscode, setForceTranscode] = useState(false);
-
     const handleVideoError = useCallback(() => {
         if (!forceTranscode) {
             console.warn('[PlayerPage] Direct playback failed, falling back to transcode stream...');
+            pendingAudioSwitchSeekRef.current = player?.currentTime() || null;
             setForceTranscode(true);
         }
-    }, [forceTranscode]);
+    }, [forceTranscode, player]);
 
     const isLiveTv = useMemo(() => {
         return (
@@ -152,7 +169,11 @@ const PlayerPage = () => {
         );
     }, [item, playbackInfo]);
 
-    const startTicks = isLiveTv ? 0 : item?.UserData?.PlaybackPositionTicks || 0;
+    const startTicks = isLiveTv
+        ? 0
+        : Number.isFinite(startTicksParam) && startTicksParam > 0
+          ? Math.floor(startTicksParam)
+          : item?.UserData?.PlaybackPositionTicks || 0;
 
     const effectivePlayMethod = useMemo(() => {
         if (!playbackInfo) return 'DirectPlay';
@@ -213,9 +234,10 @@ const PlayerPage = () => {
         queueMicrotask(() => {
             hasUserSelectedAudioRef.current = false;
             hasUserSelectedSubtitleRef.current = false;
-            isAudioSwitchRef.current = false;
+            pendingAudioSwitchSeekRef.current = null;
 
-            setPlayer(null);
+            setPlayerState(null);
+            setForceTranscode(false);
             setAudioTrackIndex(resolvedAudio.index);
             setSubtitleTrackIndex(resolvedSubtitleTrackIndex);
         });
@@ -267,6 +289,9 @@ const PlayerPage = () => {
 
         // Clear any music playback when starting video
         clearPlayback();
+
+        // The position must always belong to the current item, never to the previous one
+        lastPositionRef.current = startTicks;
 
         // Report playback start
         startPlayback({ itemId, positionTicks: startTicks, playSessionId });
@@ -333,12 +358,8 @@ const PlayerPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [itemId, player, reportProgress, startPlayback, startTicks, stopPlayback, clearPlayback, timeOffset]);
 
-    useEffect(() => {
-        lastPositionRef.current = startTicks;
-    }, [startTicks]);
-
     const handleAudioTrackChange = (index: number) => {
-        isAudioSwitchRef.current = true;
+        pendingAudioSwitchSeekRef.current = player?.currentTime() || null;
         hasUserSelectedAudioRef.current = true;
         setAudioTrackIndex(index);
     };
@@ -348,36 +369,44 @@ const PlayerPage = () => {
         setSubtitleTrackIndex(index);
     };
 
-    useEffect(() => {
-        if (!player) return;
-
-        const tracks = player.textTracks();
-        for (let i = 0; i < tracks.tracks_.length; i++) {
-            const track = tracks.tracks_[i];
-            if (subtitleTrackIndex === null) {
-                track.mode = 'disabled';
-            } else if (i === subtitleTrackIndex) {
-                track.mode = 'showing';
-            } else {
-                track.mode = 'disabled';
-            }
-        }
-    }, [player, subtitleTrackIndex]);
-
     const subtitleTracks = useMemo(() => {
         if (!item?.Id || !item?.MediaStreams) return [];
 
         const subtitles = item.MediaStreams.filter((s) => s.Type === 'Subtitle');
 
-        return subtitles.map(
-            (subtitle): SubtitleTrack => ({
-                src: getSubtitleUrl(item.Id!, item.Id!, subtitle.Index || 0),
+        return subtitles.map((subtitle): SubtitleTrack => {
+            const codec = subtitle.Codec?.toLowerCase();
+            const isAss = codec === 'ass' || codec === 'ssa';
+
+            return {
+                src: getSubtitleUrl(
+                    item.Id!,
+                    item.Id!,
+                    subtitle.Index || 0,
+                    isAss ? (codec as 'ass' | 'ssa') : 'vtt'
+                ),
                 srclang: subtitle.Language || 'unknown',
                 label: subtitle.DisplayTitle || subtitle.Language || `Subtitle ${subtitle.Index}`,
                 default: subtitle.IsDefault || false,
-            })
-        );
+                format: isAss ? 'ass' : 'vtt',
+            };
+        });
     }, [item]);
+
+    const subtitleFonts = useMemo(() => {
+        const attachments = playbackInfo?.mediaSource.MediaAttachments;
+        if (!attachments || attachments.length === 0) return [];
+
+        return attachments
+            .filter(
+                (attachment) =>
+                    attachment.DeliveryUrl &&
+                    (attachment.MimeType?.startsWith('font/') ||
+                        FONT_ATTACHMENT_EXTENSION_PATTERN.test(attachment.FileName || ''))
+            )
+            .map((attachment) => getAttachmentUrl(attachment.DeliveryUrl!))
+            .filter(Boolean);
+    }, [playbackInfo?.mediaSource.MediaAttachments]);
 
     if (
         isLoading ||
@@ -432,10 +461,11 @@ const PlayerPage = () => {
                 src={streamResult.url}
                 srcType={streamResult.mimeType}
                 poster={posterUrl}
-                onReady={setPlayer}
-                startTicks={item.UserData?.PlaybackPositionTicks || 0}
+                onReady={handlePlayerReady}
+                startTicks={startTicks}
                 subtitles={subtitleTracks}
-                isAudioSwitchRef={isAudioSwitchRef}
+                subtitleFonts={subtitleFonts}
+                pendingAudioSwitchSeekRef={pendingAudioSwitchSeekRef}
                 subtitleTrackIndex={subtitleTrackIndex}
                 subtitleDelay={subtitleDelay}
                 onError={handleVideoError}

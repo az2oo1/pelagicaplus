@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Layers, Film } from 'lucide-react';
-import { getUsername, getPassword, setPassword } from '@/utils/localstorageCredentials';
+import { setPassword } from '@/utils/localstorageCredentials';
+import { seerrFetch } from '@/api/seerrClient';
 import { useCurrentUser } from '@/hooks/api/useCurrentUser';
 import { toast } from 'sonner';
 
@@ -125,30 +126,18 @@ export default function SeerrCollectionDialog({
     const { data: currentUser, isLoading: isUserLoading } = useCurrentUser();
 
     const fetchSeerr = async (path: string) => {
-        const username = currentUser?.Name || getUsername() || '';
-        const password = getPassword() || '';
-        const response = await fetch(path, {
-            headers: {
-                'X-Seerr-Username': username,
-                'X-Seerr-Password': password,
-                'Content-Type': 'application/json',
-            },
+        const response = await seerrFetch(path, {
+            username: currentUser?.Name || undefined,
         });
-        if (!response.ok) throw new Error(`Fetch failed: ${response.statusText}`);
+        if (!response.ok) throw new Error(`Fetch failed: ${response.statusText} (${response.status})`);
         return response.json();
     };
 
     const postSeerr = async (path: string, body: any) => {
-        const username = currentUser?.Name || getUsername() || '';
-        const password = getPassword() || '';
-        const response = await fetch(path, {
+        const response = await seerrFetch(path, {
             method: 'POST',
-            headers: {
-                'X-Seerr-Username': username,
-                'X-Seerr-Password': password,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(body),
+            body,
+            username: currentUser?.Name || undefined,
         });
         if (!response.ok) {
             const errData = await response.json().catch(() => ({}));

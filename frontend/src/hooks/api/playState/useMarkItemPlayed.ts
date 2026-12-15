@@ -26,13 +26,25 @@ export function useMarkItemPlayed() {
         },
         onSuccess: (_, { itemId, userId }) => {
             queryClient.invalidateQueries({
+                queryKey: ['userLibraryItem', itemId],
+            });
+            queryClient.invalidateQueries({
                 queryKey: ['itemPlayState', userId, itemId],
             });
             queryClient.invalidateQueries({
                 queryKey: ['item', itemId],
             });
             queryClient.invalidateQueries({
-                queryKey: ['episodes', itemId],
+                queryKey: ['episodes'],
+            });
+            queryClient.invalidateQueries({
+                queryKey: ['continueWatchingAndNextUp'],
+            });
+            queryClient.invalidateQueries({
+                queryKey: ['resume'],
+            });
+            queryClient.invalidateQueries({
+                queryKey: ['nextUp'],
             });
         },
     });

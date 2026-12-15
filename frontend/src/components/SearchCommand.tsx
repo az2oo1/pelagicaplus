@@ -15,6 +15,43 @@ import { Calendar, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import JellyfinItemKindIcon from './JellyfinItemKindIcon';
 import { Badge } from './ui/badge';
+import type { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models';
+
+const SearchResultImage = ({
+    src,
+    alt,
+    type,
+}: {
+    src: string;
+    alt: string;
+    type?: BaseItemKind;
+}) => {
+    const [imageError, setImageError] = useState(false);
+
+    if (imageError || !src) {
+        return (
+            <div className="w-full h-full bg-muted flex items-center justify-center rounded-md">
+                <JellyfinItemKindIcon
+                    kind={type}
+                    className="w-1/2 h-1/2 text-muted-foreground"
+                />
+            </div>
+        );
+    }
+
+    return (
+        <>
+            <img
+                src={src}
+                alt={alt}
+                className="w-full h-full object-cover rounded-md"
+                loading="lazy"
+                onError={() => setImageError(true)}
+            />
+            <Skeleton className="absolute bottom-0 left-0 right-0 top-0 -z-1" />
+        </>
+    );
+};
 
 export const SearchCommand = () => {
     const { t } = useTranslation('search');
@@ -109,7 +146,7 @@ export const SearchCommand = () => {
                         {results.map((item) => (
                             <CommandItem
                                 key={item.Id}
-                                value={item.Name!}
+                                value={item.Id!}
                                 onSelect={() => {
                                     navigate(`/item/${item.Id}`);
                                     closeSearch();
@@ -117,13 +154,11 @@ export const SearchCommand = () => {
                             >
                                 <div className="flex items-start gap-3 w-full">
                                     <div className="relative w-13 h-20 overflow-hidden rounded-md shrink-0">
-                                        <img
+                                        <SearchResultImage
                                             src={posterUrls[item.Id!]}
                                             alt={item.Name || ''}
-                                            className="w-full h-full object-cover rounded-md"
-                                            loading="lazy"
+                                            type={item.Type}
                                         />
-                                        <Skeleton className="absolute bottom-0 left-0 right-0 top-0 -z-1" />
                                     </div>
                                     <div className="flex flex-col justify-start min-w-0 flex-1">
                                         <div className="flex items-center">

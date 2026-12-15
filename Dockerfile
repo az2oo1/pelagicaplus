@@ -8,7 +8,8 @@ RUN npm install -g pnpm \
     && pnpm install --frozen-lockfile
 
 COPY frontend .
-RUN pnpm run build
+ARG BASE_PATH=
+RUN BASE_PATH=$BASE_PATH pnpm run build
 
 
 # Stage 2: Build backend
@@ -39,7 +40,8 @@ ARG COLLECTOR_PING_TOKEN
 RUN apk add --no-cache ca-certificates tzdata
 
 # frontend
-COPY --from=frontend-builder /app/dist /usr/share/nginx/html
+ARG BASE_PATH=
+COPY --from=frontend-builder /app/dist /usr/share/nginx/html${BASE_PATH}
 
 # backend
 COPY --from=backend-builder /backend/server /server
@@ -48,6 +50,9 @@ COPY --from=backend-builder /backend/assets /assets
 
 # nginx config
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+RUN sed -i "s|__BASE_PATH__|${BASE_PATH}|g" \
+        /etc/nginx/conf.d/default.conf \
+        /usr/share/nginx/html${BASE_PATH}/manifest.webmanifest
 
 # config directory (volume-friendly)
 RUN mkdir -p /config

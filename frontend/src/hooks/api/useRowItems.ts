@@ -5,13 +5,14 @@ import type { SectionItemsConfig } from './useConfig';
 import { ItemFilter, type BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models';
 import { getRetryConfig } from '@/utils/authErrorHandler';
 
-export function useRowItems(items?: SectionItemsConfig) {
+export function useRowItems(items?: SectionItemsConfig, enabled = true) {
     const sectionTypes = items?.types?.length
         ? items.types
         : (['Movie', 'Series'] as BaseItemKind[]);
 
     return useQuery({
         queryKey: ['mediaBarItems', items],
+        enabled,
         queryFn: async () => {
             const api = getApi();
             const itemsApi = getItemsApi(api);

@@ -1,5 +1,6 @@
 import { getAccessToken, getServerUrl } from '@/utils/localstorageCredentials';
 import { useQuery } from '@tanstack/react-query';
+import { withBasePath } from '@/utils/basePath';
 
 export interface StudioSummary {
     id: string;
@@ -26,7 +27,7 @@ export function useStudiosByItemCount(limit: number = 20, hasThumb: boolean = fa
                 hasThumb: String(hasThumb),
             });
 
-            const response = await fetch(`/api/studios?${params.toString()}`, {
+            const response = await fetch(withBasePath(`/api/studios?${params.toString()}`), {
                 headers: {
                     Authorization: token,
                 },

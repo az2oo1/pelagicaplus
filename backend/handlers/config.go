@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"pelagica-backend/models"
 
@@ -19,25 +18,14 @@ func configPath() string {
 	return path
 }
 
+// GetConfig remains read-only so clients can migrate legacy config.json settings into the Jellyfin plugin.
 func GetConfig(c fiber.Ctx) error {
 	path := configPath()
 
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			defaultConfig := []byte(`{}`)
-
-			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-				slog.Error("Failed to create config directory", "error", err)
-				return c.Status(fiber.StatusInternalServerError).JSON(models.APIError{Error: "Failed to create config directory"})
-			}
-
-			if err := os.WriteFile(path, defaultConfig, 0644); err != nil {
-				slog.Error("Failed to create config file", "error", err)
-				return c.Status(fiber.StatusInternalServerError).JSON(models.APIError{Error: "Failed to save config"})
-			}
-
-			data = defaultConfig
+			data = []byte(`{}`)
 		} else {
 			slog.Error("Failed to read config file", "error", err)
 			return c.Status(fiber.StatusInternalServerError).JSON(models.APIError{Error: "Failed to read config file"})
@@ -49,36 +37,18 @@ func GetConfig(c fiber.Ctx) error {
 		Send(data)
 }
 
-func UpdateConfig(c fiber.Ctx) error {
-	var cfg models.AppConfig
-
-	if err := c.Bind().Body(&cfg); err != nil {
-		slog.Error("Failed to decode config", "error", err)
-		return c.Status(fiber.StatusBadRequest).JSON(models.APIError{Error: "Invalid config"})
-	}
-
-	if cfg.ItemPage != nil {
-		if cfg.ItemPage.FavoriteButton == nil {
-			cfg.ItemPage.FavoriteButton = []models.BaseItemKind{}
-		}
-		if cfg.ItemPage.DeleteButton == nil {
-			cfg.ItemPage.DeleteButton = []models.BaseItemKind{}
-		}
-		if cfg.ItemPage.DetailBadges == nil {
-			cfg.ItemPage.DetailBadges = []models.DetailBadge{}
+func GetServerAddress(c fiber.Ctx) error {
+	serverAddress := os.Getenv("SERVER_ADDRESS")
+	if serverAddress == "" {
+		if data, err := os.ReadFile(configPath()); err == nil && len(data) > 0 {
+			var cfg models.AppConfig
+			if err := json.Unmarshal(data, &cfg); err == nil {
+				serverAddress = cfg.ServerAddress
+			}
 		}
 	}
 
-	data, err := json.MarshalIndent(cfg, "", "    ")
-	if err != nil {
-		slog.Error("Failed to encode config", "error", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(models.APIError{Error: "Failed to encode config"})
-	}
-
-	if err := os.WriteFile(configPath(), data, 0644); err != nil {
-		slog.Error("Failed to write config file", "error", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(models.APIError{Error: "Failed to save config"})
-	}
-
-	return c.SendStatus(fiber.StatusNoContent)
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"serverAddress": serverAddress,
+	})
 }

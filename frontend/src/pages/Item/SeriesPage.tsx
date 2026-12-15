@@ -22,9 +22,12 @@ import MoreLikeThisRow from './MoreLikeThisRow';
 import { type AppConfig } from '@/hooks/api/useConfig';
 import DetailBadges from './DetailBadges';
 import EpisodesDisplay from './EpisodesDisplay';
+import SeasonsDisplay from './SeasonsDisplay';
+import CollectionRows from './CollectionRows';
 import FavoriteButton from '../../components/FavoriteButton';
 import WatchListButton from '../../components/WatchlistButton';
 import PlayStateButton from '../../components/PlayStateButton';
+import SeerrItemButton from '@/components/SeerrItemButton';
 import { getUserId } from '@/utils/localstorageCredentials';
 import ItemAdminButton from '@/components/ItemAdminButton';
 import { TrailerButton } from '../../components/TrailerButton';
@@ -59,7 +62,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
         seasons && seasons.length > 0
             ? seasons.find((s) => s.IndexNumber === 1)?.Id || seasons[0]?.Id
             : undefined;
-    const { data: firstSeasonEpisodes } = useEpisodes(firstSeasonId);
+    const { data: firstSeasonEpisodes } = useEpisodes(item.Id || null, firstSeasonId);
 
     const episodeToContinue =
         firstSeasonEpisodes?.find(
@@ -94,7 +97,13 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
     }, [episodeToContinue]);
 
     return (
-        <BaseMediaPage itemId={item.Id || ''} name={item.Name || ''} showLogo={false} topPadding={false}>
+        <BaseMediaPage
+            itemId={item.Id || ''}
+            name={item.Name || ''}
+            showLogo={false}
+            topPadding={false}
+            enableTrailer={config.itemPage?.autoPlayTrailers === true}
+        >
             <div className="pt-24 sm:pt-32 pb-12 px-4 sm:px-12 max-w-7xl mx-auto w-full flex flex-col gap-12">
                 <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start relative z-10 w-full">
                     {/* Left Column (Poster) */}
@@ -106,7 +115,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                     <img
                                         src={getPrimaryImageUrl(
                                             item.Id || '',
-                                            undefined,
+                                            { width: 640, height: 960 },
                                             item.ImageTags?.Primary
                                         )}
                                         alt={item.Name + ' Primary'}
@@ -130,7 +139,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                         {/* Title Logo / Text */}
                         {!failedLogo && item.Id ? (
                             <img
-                                src={getLogoUrl(item.Id)}
+                                src={getLogoUrl(item.Id, { maxHeight: 150 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}
                                 className="h-16 sm:h-24 md:h-28 max-w-[85%] object-contain object-left mb-2"
                                 onError={() => setFailedLogo(true)}
@@ -179,6 +188,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                 showWatchlistButton={config.itemPage?.showWatchlistButton}
                             />
                             <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
+                            <SeerrItemButton item={item} />
                             <ItemAdminButton item={item} />
                         </div>
 
@@ -294,38 +304,54 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                 )}
 
                 <div className="flex flex-col gap-4">
-                    <EpisodesDisplay
-                        title={
-                            <div className="flex flex-wrap items-center gap-4">
-                                <h3 className="text-3xl font-bold">{t('episodes')}</h3>
-                                {seasons && seasons.length > 1 && (
-                                    <Select
-                                        value={effectiveSelectedSeason || ''}
-                                        onValueChange={(value) => setSelectedSeason(value || null)}
-                                        disabled={isLoading || !seasons || seasons.length === 0}
-                                    >
-                                        <SelectTrigger className="w-48 bg-white/5 border-white/10 text-white backdrop-blur-xs">
-                                            <SelectValue placeholder={t('select_season')} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {seasons?.map((season) => (
-                                                <SelectItem
-                                                    key={season.Id}
-                                                    value={season.Id || ''}
-                                                >
-                                                    {season.Name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                )}
-                            </div>
-                        }
-                        seasonsLoading={isLoading}
-                        seasonId={effectiveSelectedSeason}
-                        episodeDisplay={config.itemPage?.episodeDisplay || 'row'}
-                    />
-                    {error && <p className="text-destructive">Error loading seasons: {(error as Error).message}</p>}
+                    {config.itemPage?.seriesView === 'seasons' ? (
+                        <SeasonsDisplay
+                            seriesId={item.Id || null}
+                            title={<h3 className="text-3xl font-bold">{t('seasons', 'Seasons')}</h3>}
+                        />
+                    ) : (
+                        <>
+                            <EpisodesDisplay
+                                title={
+                                    <div className="flex flex-wrap items-center gap-4">
+                                        <h3 className="text-3xl font-bold">{t('episodes')}</h3>
+                                        {seasons && seasons.length > 1 && (
+                                            <Select
+                                                value={effectiveSelectedSeason || ''}
+                                                onValueChange={(value) =>
+                                                    setSelectedSeason(value || null)
+                                                }
+                                                disabled={isLoading || !seasons || seasons.length === 0}
+                                            >
+                                                <SelectTrigger className="w-48 bg-white/5 border-white/10 text-white backdrop-blur-xs">
+                                                    <SelectValue placeholder={t('select_season')} />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {seasons?.map((season) => (
+                                                        <SelectItem
+                                                            key={season.Id}
+                                                            value={season.Id || ''}
+                                                        >
+                                                            {season.Name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    </div>
+                                }
+                                seasonsLoading={isLoading}
+                                seriesId={item.Id || null}
+                                seasonId={effectiveSelectedSeason}
+                                episodeDisplay={config.itemPage?.episodeDisplay || 'row'}
+                            />
+                            {error && (
+                                <p className="text-destructive">
+                                    Error loading seasons: {(error as Error).message}
+                                </p>
+                            )}
+                        </>
+                    )}
                 </div>
 
                 <PeopleRow
@@ -333,6 +359,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                     people={item.People || []}
                     loading={isLoading}
                 />
+                <CollectionRows itemId={item.Id || ''} config={config} />
                 <MoreLikeThisRow
                     title={<h3 className="text-3xl font-bold">{t('more_like_this')}</h3>}
                     itemId={item.Id || ''}

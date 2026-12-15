@@ -3,6 +3,7 @@ import { useLike } from '@/hooks/api/useLike';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { Bookmark } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 
 interface WatchlistButtonProps {
     item: BaseItemDto;
@@ -27,6 +28,7 @@ const WatchListButton = ({
     variant = 'outline',
     tabIndex,
 }: WatchlistButtonProps) => {
+    const { t } = useTranslation('item');
     const { isLiked, toggleLike, isLoading } = useLike(item.Id);
 
     if (showWatchlistButton === false) return null;
@@ -38,6 +40,7 @@ const WatchListButton = ({
             onClick={() => toggleLike(!isLiked)}
             disabled={isLoading}
             tabIndex={tabIndex}
+            title={isLiked ? t('remove_from_watchlist', 'Remove from Watchlist') : t('add_to_watchlist', 'Add to Watchlist')}
             className="hover:scale-105 active:scale-95 transition-transform duration-200 ease-out"
         >
             <Bookmark

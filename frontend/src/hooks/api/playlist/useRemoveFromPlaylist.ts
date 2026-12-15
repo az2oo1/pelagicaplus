@@ -24,6 +24,12 @@ export function useRemoveFromPlaylist() {
             queryClient.invalidateQueries({
                 queryKey: ['playlistItems', playlistId],
             });
+            queryClient.invalidateQueries({
+                queryKey: ['playlistPresence'],
+            });
+            queryClient.invalidateQueries({
+                queryKey: ['playlists'],
+            });
         },
     });
 }

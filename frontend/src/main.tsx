@@ -11,12 +11,14 @@ import { SearchProvider } from './context/SearchProvider.tsx';
 import { SearchCommand } from './components/SearchCommand.tsx';
 import { KeyboardShortcuts } from './components/KeyboardShortcuts.tsx';
 import { SpatialNavigation } from './components/SpatialNavigation.tsx';
+import { RemoteControlManager } from './features/remoteControl/RemoteControlManager.tsx';
 import { MusicPlaybackProvider } from './context/MusicPlaybackProvider.tsx';
 import PelagicaThemeLoader from './components/PelagicaThemeProvider.tsx';
 import { Toaster } from './components/ui/sonner.tsx';
 import StatsConsentModal from './components/StatsConsentModal.tsx';
 import { AppPreloader } from './components/AppPreloader.tsx';
 import { ScrollToTop } from './components/ScrollToTop.tsx';
+import { BASE_PATH } from './utils/basePath.ts';
 
 const HomePage = lazy(() => import('./pages/Home/HomePage.tsx'));
 const LoginPage = lazy(() => import('./pages/Login/LoginPage.tsx'));
@@ -55,10 +57,11 @@ createRoot(document.getElementById('root')!).render(
         <ThemeProvider>
             <MusicPlaybackProvider>
                 <SearchProvider>
-                    <BrowserRouter>
+                    <BrowserRouter basename={BASE_PATH || undefined}>
                         <ScrollToTop />
                         <KeyboardShortcuts />
                         <SpatialNavigation />
+                        <RemoteControlManager />
                         <SearchCommand />
                         <PelagicaThemeLoader />
                         <Toaster />

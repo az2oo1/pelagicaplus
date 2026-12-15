@@ -23,6 +23,8 @@ type AppConfig struct {
 	ServerName                  string              `json:"serverName,omitempty"`
 	Links                       []ConfigLink        `json:"links,omitempty"`
 	SeerrUrl                    string              `json:"seerrUrl,omitempty"`
+	ShowLogoInPlayerControls    *bool               `json:"showLogoInPlayerControls,omitempty"`
+	PlayerControlsLogoSize      string              `json:"playerControlsLogoSize,omitempty"`
 }
 
 type ConfigLink struct {
@@ -39,22 +41,26 @@ type HomeScreenSection struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 
 	// MediaBar
-	Items               *SectionItemsConfig `json:"items,omitempty"`
-	ShowFavoriteButton  *bool               `json:"showFavoriteButton,omitempty"`
-	ShowWatchlistButton *bool               `json:"showWatchlistButton,omitempty"`
-	Size                string              `json:"size,omitempty"`
+	Items                  *SectionItemsConfig `json:"items,omitempty"`
+	ShowFavoriteButton     *bool               `json:"showFavoriteButton,omitempty"`
+	ShowWatchlistButton    *bool               `json:"showWatchlistButton,omitempty"`
+	Size                   string              `json:"size,omitempty"`
+	DisableTrailerPlayback *bool               `json:"disableTrailerPlayback,omitempty"`
 
 	// RecentlyAdded
-	Limit *int     `json:"limit,omitempty"`
-	Types []string `json:"types,omitempty"`
+	Limit      *int     `json:"limit,omitempty"`
+	LibraryIDs []string `json:"libraryIds,omitempty"`
+	Types      []string `json:"types,omitempty"`
 
 	// Items section
 	AllLink      string        `json:"allLink,omitempty"`
 	DetailFields []DetailField `json:"detailFields,omitempty"`
 
-	// Continue / Resume / NextUp
-	DetailLine []ContinueWatchingDetailLine `json:"detailLine,omitempty"`
-	TitleLine  ContinueWatchingTitleLine    `json:"titleLine,omitempty"`
+	// Continue / Resume / NextUp / RecentEpisodes
+	DetailLine     []ContinueWatchingDetailLine `json:"detailLine,omitempty"`
+	TitleLine      ContinueWatchingTitleLine    `json:"titleLine,omitempty"`
+	UseSeriesImage *bool                        `json:"useSeriesImage,omitempty"`
+	LibraryID      string                       `json:"libraryId,omitempty"`
 
 	// ContinueWatching specific
 	AccurateSorting *bool `json:"accurateSorting,omitempty"`
@@ -63,15 +69,22 @@ type HomeScreenSection struct {
 	RecommendationType RecommendationTypeFilter `json:"recommendationType,omitempty"`
 	ShowBasedOn        *bool                    `json:"showBasedOn,omitempty"`
 	ShowSimilarity     *bool                    `json:"showSimilarity,omitempty"`
+
+	// SeerrDiscover
+	Variant string `json:"variant,omitempty"`
 }
 
 type ItemPageSettings struct {
-	DetailBadges        []DetailBadge  `json:"detailBadges,omitempty"`
-	EpisodeDisplay      EpisodeDisplay `json:"episodeDisplay,omitempty"`
-	ShowDownloadButton  *bool          `json:"showDownloadButton,omitempty"`
-	FavoriteButton      []BaseItemKind `json:"favoriteButton"`
-	ShowWatchlistButton *bool          `json:"showWatchlistButton,omitempty"`
-	DeleteButton        []BaseItemKind `json:"deleteButton,omitempty"`
+	DetailBadges        []DetailBadge        `json:"detailBadges,omitempty"`
+	EpisodeDisplay      EpisodeDisplay       `json:"episodeDisplay,omitempty"`
+	SeriesView          SeriesView           `json:"seriesView,omitempty"`
+	ShowDownloadButton  *bool                `json:"showDownloadButton,omitempty"`
+	FavoriteButton      []BaseItemKind       `json:"favoriteButton"`
+	ShowWatchlistButton *bool                `json:"showWatchlistButton,omitempty"`
+	DeleteButton        []BaseItemKind       `json:"deleteButton,omitempty"`
+	AutoPlayTrailers    *bool                `json:"autoPlayTrailers,omitempty"`
+	ShowCollections     *bool                `json:"showCollections,omitempty"`
+	CollectionSort      CollectionSortOption `json:"collectionSort,omitempty"`
 }
 
 type SectionItemsConfig struct {
@@ -96,6 +109,8 @@ type DetailBadge string
 type DetailField string
 
 type EpisodeDisplay string
+type SeriesView string
+type CollectionSortOption string
 
 type ItemSortBy string
 
@@ -107,8 +122,10 @@ const (
 	SectionRecentlyAdded = "recentlyAdded"
 	SectionContinue      = "continueWatching"
 	SectionNextUp        = "nextUp"
-	SectionResume        = "resume"
-	SectionRecommended   = "streamystatsRecommended"
-	SectionGenres        = "genres"
-	SectionLibraries     = "libraries"
+	SectionResume         = "resume"
+	SectionRecentEpisodes = "recentEpisodes"
+	SectionRecommended    = "streamystatsRecommended"
+	SectionGenres         = "genres"
+	SectionLibraries      = "libraries"
+	SectionSeerrDiscover  = "seerrDiscover"
 )

@@ -24,5 +24,20 @@
     "select_theme": "Select theme",
     "server_default": "Server Default",
     "pelagica_default": "Pelagica Default",
-    "category_links": "Links"
+    "category_links": "Links",
+    "change_avatar": "Change Avatar",
+    "crop_avatar_description": "Drag and zoom to crop your profile avatar.",
+    "avatar_updated": "Avatar updated successfully!",
+    "avatar_update_failed": "Failed to update avatar.",
+    "zoom": "Zoom",
+    "preview": "Preview",
+    "change_password": "Change Password",
+    "change_password_description": "Update your Jellyfin account password.",
+    "current_password": "Current Password",
+    "new_password": "New Password",
+    "confirm_new_password": "Confirm New Password",
+    "passwords_do_not_match": "Passwords do not match.",
+    "change_password_failed": "Failed to change password. Please check your current password.",
+    "change_password_success": "Password changed successfully!",
+    "changing_password": "Changing Password..."
 }

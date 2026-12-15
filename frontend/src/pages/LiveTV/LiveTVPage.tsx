@@ -46,7 +46,7 @@ export default function LiveTVPage() {
                     <div
                         className="absolute inset-0 bg-cover bg-center -z-20 transition-opacity duration-700 scale-105"
                         style={{
-                            backgroundImage: `url('${getBackdropUrl(featuredProgram?.Id || featuredChannel.Id!)}')`,
+                            backgroundImage: `url('${getBackdropUrl(featuredProgram?.Id || featuredChannel.Id!, { maxWidth: 2560 }, featuredProgram?.ImageTags?.Backdrop || featuredChannel.ImageTags?.Backdrop)}')`,
                         }}
                     />
                     {/* Dark gradient vignettes */}
@@ -251,15 +251,27 @@ export default function LiveTVPage() {
                                         >
                                             {/* Left Channel Header Column */}
                                             <div className="w-full sm:w-56 p-3.5 bg-muted/20 border-b sm:border-b-0 sm:border-r border-border/40 flex items-center justify-between sm:justify-start gap-3 shrink-0">
-                                                <div className="w-12 h-12 rounded-lg bg-black/40 border border-white/10 p-1 flex items-center justify-center shrink-0">
+                                                <div className="relative w-12 h-12 rounded-lg bg-black/40 border border-white/10 p-1 flex items-center justify-center shrink-0">
                                                     <img
-                                                        src={getPrimaryImageUrl(ch.Id!, { width: 80, height: 80 })}
+                                                        src={getPrimaryImageUrl(
+                                                            ch.Id!,
+                                                            { width: 80, height: 80 },
+                                                            ch.ImageTags?.Primary
+                                                        )}
                                                         alt={ch.Name || ''}
-                                                        className="w-full h-full object-contain"
+                                                        className="w-full h-full object-contain relative z-10"
+                                                        loading="lazy"
                                                         onError={(e) => {
-                                                            (e.target as HTMLElement).style.display = 'none';
+                                                            const target = e.target as HTMLElement;
+                                                            target.style.display = 'none';
+                                                            if (target.nextElementSibling) {
+                                                                (target.nextElementSibling as HTMLElement).style.display = 'flex';
+                                                            }
                                                         }}
                                                     />
+                                                    <div className="hidden absolute inset-0 items-center justify-center">
+                                                        <Tv className="w-5 h-5 text-muted-foreground/40" />
+                                                    </div>
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                     {ch.ChannelNumber && (

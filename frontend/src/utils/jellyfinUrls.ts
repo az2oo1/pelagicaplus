@@ -1,5 +1,6 @@
 import { getAccessToken, getServerUrl, getDeviceId } from './localstorageCredentials';
 import type { PlayMethod } from '@/hooks/api/usePlaybackInfo';
+import { withBasePath } from './basePath';
 interface Credentials {
     server: string;
     token: string;
@@ -16,6 +17,8 @@ export interface ImageSize {
     height?: number;
     maxWidth?: number;
     maxHeight?: number;
+    fillWidth?: number;
+    fillHeight?: number;
 }
 
 export interface ItemImageOptions {
@@ -24,6 +27,15 @@ export interface ItemImageOptions {
     quality?: number;
     tag?: string;
     fallback?: string;
+}
+
+function appendPath(basePath: string, ...segments: string[]): string {
+    const cleanedBase = basePath.replace(/^\/+|\/+$/g, '');
+    const cleanedSegments = segments
+        .filter(Boolean)
+        .map((segment) => segment.replace(/^\/+|\/+$/g, ''));
+
+    return '/' + [cleanedBase, ...cleanedSegments].filter(Boolean).join('/');
 }
 
 function buildItemImageUrl(
@@ -38,8 +50,8 @@ function buildItemImageUrl(
         const url = new URL(creds.server);
         url.pathname =
             index !== undefined
-                ? `/Items/${itemId}/Images/${imageType}/${index}`
-                : `/Items/${itemId}/Images/${imageType}`;
+                ? appendPath(url.pathname, 'Items', itemId, 'Images', imageType, index.toString())
+                : appendPath(url.pathname, 'Items', itemId, 'Images', imageType);
 
         url.searchParams.append('quality', quality?.toString() || '90');
         if (tag) url.searchParams.set('tag', tag);
@@ -47,6 +59,8 @@ function buildItemImageUrl(
         if (size?.height) url.searchParams.append('height', size.height.toString());
         if (size?.maxWidth) url.searchParams.append('maxWidth', size.maxWidth.toString());
         if (size?.maxHeight) url.searchParams.append('maxHeight', size.maxHeight.toString());
+        if (size?.fillWidth) url.searchParams.append('fillWidth', size.fillWidth.toString());
+        if (size?.fillHeight) url.searchParams.append('fillHeight', size.fillHeight.toString());
 
         return url.toString();
     } catch {
@@ -126,7 +140,7 @@ export function getAudioStreamUrl(itemId: string, userId?: string) {
         if (!server || !token) return '';
 
         const url = new URL(server);
-        url.pathname = `/Audio/${itemId}/universal`;
+        url.pathname = appendPath(url.pathname, 'Audio', itemId, 'universal');
         if (userId) url.searchParams.append('UserId', userId);
         url.searchParams.append('ApiKey', token);
         url.searchParams.append('AudioCodec', 'aac');
@@ -182,7 +196,7 @@ export function getVideoStreamUrl(
         if (!server || !token) return '';
 
         const url = new URL(server);
-        url.pathname = `/Videos/${itemId}/master.m3u8`;
+        url.pathname = appendPath(url.pathname, 'Videos', itemId, 'master.m3u8');
         url.searchParams.append('MediaSourceId', options.mediaSourceId || itemId);
         url.searchParams.append('ApiKey', token);
         url.searchParams.append('DeviceId', getDeviceId());
@@ -236,7 +250,7 @@ export function getDirectStreamUrl(
 
         const url = new URL(creds.server);
         const container = options.container || 'mp4';
-        url.pathname = `/Videos/${itemId}/stream.${container}`;
+        url.pathname = appendPath(url.pathname, 'Videos', itemId, `stream.${container}`);
         url.searchParams.append('Static', 'true');
         url.searchParams.append('MediaSourceId', options.mediaSourceId || itemId);
         url.searchParams.append('ApiKey', creds.token);
@@ -368,17 +382,23 @@ export function getPlaybackStreamUrl(
         const path = options.transcodingUrl.startsWith('/')
             ? options.transcodingUrl
             : `/${options.transcodingUrl}`;
-        let url = `${base}${path}`;
+        const parsed = new URL(`${base}${path}`);
+        if (options.audioStreamIndex !== undefined) {
+            parsed.searchParams.set('AudioStreamIndex', options.audioStreamIndex.toString());
+        }
         if (options.startTimeTicks !== undefined) {
-            if (/startTimeTicks=/i.test(url)) {
-                url = url.replace(/startTimeTicks=[^&]*/i, `StartTimeTicks=${options.startTimeTicks}`);
+            if (
+                parsed.searchParams.has('StartTimeTicks') ||
+                parsed.searchParams.has('startTimeTicks')
+            ) {
+                parsed.searchParams.delete('startTimeTicks');
+                parsed.searchParams.set('StartTimeTicks', options.startTimeTicks.toString());
             } else if (options.startTimeTicks > 0) {
-                const separator = url.includes('?') ? '&' : '?';
-                url = `${url}${separator}StartTimeTicks=${options.startTimeTicks}`;
+                parsed.searchParams.set('StartTimeTicks', options.startTimeTicks.toString());
             }
         }
         return {
-            url: appendApiKey(url),
+            url: appendApiKey(parsed.toString()),
             mimeType: 'application/x-mpegURL',
         };
     }
@@ -398,7 +418,7 @@ export function getSubtitleUrl(
     itemId: string,
     mediaSourceId: string,
     subtitleStreamIndex: number,
-    format: 'vtt' | 'srt' = 'vtt'
+    format: 'vtt' | 'srt' | 'ass' | 'ssa' = 'vtt'
 ) {
     try {
         const server = getServerUrl();
@@ -407,7 +427,16 @@ export function getSubtitleUrl(
         if (!server || !token) return '';
 
         const url = new URL(server);
-        url.pathname = `/Videos/${itemId}/${mediaSourceId}/Subtitles/${subtitleStreamIndex}/0/Stream.${format}`;
+        url.pathname = appendPath(
+            url.pathname,
+            'Videos',
+            itemId,
+            mediaSourceId,
+            'Subtitles',
+            subtitleStreamIndex.toString(),
+            '0',
+            `Stream.${format}`
+        );
         url.searchParams.append('ApiKey', token);
 
         return url.toString();
@@ -416,10 +445,33 @@ export function getSubtitleUrl(
     }
 }
 
+export function getAttachmentUrl(deliveryUrl: string) {
+    try {
+        const server = getServerUrl();
+        const token = getAccessToken();
+
+        if (!server || !token) return '';
+
+        const base = new URL(server);
+        const parsed = new URL(deliveryUrl, server);
+        const basePath = base.pathname.replace(/\/+$/, '');
+        if (basePath && !parsed.pathname.startsWith(basePath + '/')) {
+            parsed.pathname = appendPath(basePath, parsed.pathname);
+        }
+        parsed.searchParams.set('ApiKey', token);
+
+        return parsed.toString();
+    } catch {
+        return '';
+    }
+}
+
 
 export function getStudioImageUrl(studioName: string) {
     const server = getServerUrl() || '';
-    return `/api/studios/${encodeURIComponent(studioName)}/thumb?server=${encodeURIComponent(server)}`;
+    return withBasePath(
+        `/api/studios/${encodeURIComponent(studioName)}/thumb?server=${encodeURIComponent(server)}`
+    );
 }
 
 export function getTrickplayImageUrl(itemId: string, width: number, imageIndex: number) {
@@ -430,7 +482,14 @@ export function getTrickplayImageUrl(itemId: string, width: number, imageIndex: 
         if (!server || !token) return '';
 
         const url = new URL(server);
-        url.pathname = `/Videos/${itemId}/Trickplay/${width}/${imageIndex}.jpg`;
+        url.pathname = appendPath(
+            url.pathname,
+            'Videos',
+            itemId,
+            'Trickplay',
+            width.toString(),
+            `${imageIndex}.jpg`
+        );
         url.searchParams.append('ApiKey', token);
         url.searchParams.append('MediaSourceId', itemId);
 
@@ -440,7 +499,7 @@ export function getTrickplayImageUrl(itemId: string, width: number, imageIndex: 
     }
 }
 
-export function getUserProfileImageUrl(userId: string): string {
+export function getUserProfileImageUrl(userId: string, imageTag?: string | null): string {
     try {
         const server = getServerUrl();
         const token = getAccessToken();
@@ -448,8 +507,9 @@ export function getUserProfileImageUrl(userId: string): string {
         if (!server || !token) return '';
 
         const url = new URL(server);
-        url.pathname = `/Users/${userId}/Images/Primary`;
+        url.pathname = appendPath(url.pathname, 'Users', userId, 'Images', 'Primary');
         url.searchParams.append('quality', '90');
+        if (imageTag) url.searchParams.append('tag', imageTag);
 
         return url.toString();
     } catch {
@@ -461,7 +521,7 @@ export function getPublicUserProfileImageUrl(serverUrl: string, userId: string, 
     try {
         if (!serverUrl || !userId) return '';
         const url = new URL(serverUrl);
-        url.pathname = `/Users/${userId}/Images/Primary`;
+        url.pathname = appendPath(url.pathname, 'Users', userId, 'Images', 'Primary');
         url.searchParams.append('quality', '90');
         if (tag) url.searchParams.append('tag', tag);
 
@@ -480,7 +540,7 @@ export function getDownloadurl(itemId: string) {
         if (!server || !token) return '';
 
         const url = new URL(server);
-        url.pathname = `/Items/${itemId}/Download`;
+        url.pathname = appendPath(url.pathname, 'Items', itemId, 'Download');
         url.searchParams.append('MediaSourceId', itemId);
         url.searchParams.append('ApiKey', token);
 

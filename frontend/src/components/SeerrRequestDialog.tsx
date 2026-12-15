@@ -24,7 +24,8 @@ import {
     Settings,
     Info,
 } from 'lucide-react';
-import { getUsername, getPassword, setPassword } from '@/utils/localstorageCredentials';
+import { setPassword } from '@/utils/localstorageCredentials';
+import { loginToSeerrWithQuickConnect, seerrFetch } from '@/api/seerrClient';
 import { useCurrentUser } from '@/hooks/api/useCurrentUser';
 import { toast } from 'sonner';
 import type { SeerrResult } from '@/hooks/api/useSeerrSearch';
@@ -90,30 +91,18 @@ export default function SeerrRequestDialog({
     const { data: currentUser, isLoading: isUserLoading } = useCurrentUser();
 
     const fetchSeerr = async (path: string) => {
-        const username = currentUser?.Name || getUsername() || '';
-        const password = getPassword() || '';
-        const response = await fetch(path, {
-            headers: {
-                'X-Seerr-Username': username,
-                'X-Seerr-Password': password,
-                'Content-Type': 'application/json',
-            },
+        const response = await seerrFetch(path, {
+            username: currentUser?.Name || undefined,
         });
-        if (!response.ok) throw new Error(`Fetch failed: ${response.statusText}`);
+        if (!response.ok) throw new Error(`Fetch failed: ${response.statusText} (${response.status})`);
         return response.json();
     };
 
     const postSeerr = async (path: string, body: any) => {
-        const username = currentUser?.Name || getUsername() || '';
-        const password = getPassword() || '';
-        const response = await fetch(path, {
+        const response = await seerrFetch(path, {
             method: 'POST',
-            headers: {
-                'X-Seerr-Username': username,
-                'X-Seerr-Password': password,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(body),
+            body,
+            username: currentUser?.Name || undefined,
         });
         if (!response.ok) {
             const errData = await response.json().catch(() => ({}));
@@ -133,11 +122,21 @@ export default function SeerrRequestDialog({
                 setDetails(detailData);
 
                 if (item.mediaType === 'tv' && detailData.seasons) {
-                    // Pre-select all normal seasons (exclude specials/season 0 unless requested)
-                    const normalSeasons = detailData.seasons
-                        .filter((s: any) => s.seasonNumber > 0)
+                    const seasonStatusMap = new Map<number, number>();
+                    (detailData.mediaInfo?.seasons || []).forEach((ms: any) => {
+                        if (typeof ms.seasonNumber === 'number' && typeof ms.status === 'number') {
+                            seasonStatusMap.set(ms.seasonNumber, ms.status);
+                        }
+                    });
+                    // Pre-select normal seasons that aren't already available or requested
+                    const requestableSeasons = detailData.seasons
+                        .filter((s: any) => {
+                            if (s.seasonNumber <= 0) return false;
+                            const st = seasonStatusMap.get(s.seasonNumber);
+                            return st !== 2 && st !== 3 && st !== 5;
+                        })
                         .map((s: any) => s.seasonNumber);
-                    setSelectedSeasons(normalSeasons);
+                    setSelectedSeasons(requestableSeasons);
                 }
 
                 // 2. Fetch admin service settings (Radarr/Sonarr)
@@ -250,7 +249,20 @@ export default function SeerrRequestDialog({
     const year = releaseDate ? new Date(releaseDate).getFullYear() : '';
     const title = item.title || item.name || 'No Title';
 
+    const seasonStatusMap = new Map<number, number>();
+    (details?.mediaInfo?.seasons || []).forEach((ms: any) => {
+        if (typeof ms.seasonNumber === 'number' && typeof ms.status === 'number') {
+            seasonStatusMap.set(ms.seasonNumber, ms.status);
+        }
+    });
+
+    const isSeasonLocked = (seasonNum: number) => {
+        const st = seasonStatusMap.get(seasonNum);
+        return st === 2 || st === 3 || st === 5;
+    };
+
     const handleSeasonToggle = (seasonNum: number) => {
+        if (isSeasonLocked(seasonNum)) return;
         setSelectedSeasons(prev =>
             prev.includes(seasonNum)
                 ? prev.filter(s => s !== seasonNum)
@@ -261,9 +273,19 @@ export default function SeerrRequestDialog({
     const selectAllSeasons = () => {
         if (!details?.seasons) return;
         const all = details.seasons
-            .filter((s: any) => s.seasonNumber > 0)
+            .filter((s: any) => s.seasonNumber > 0 && !isSeasonLocked(s.seasonNumber))
             .map((s: any) => s.seasonNumber);
         setSelectedSeasons(all);
+    };
+
+    const handleQuickConnectAuthorize = async () => {
+        const ok = await loginToSeerrWithQuickConnect();
+        if (ok) {
+            toast.success('Authorized with Seerr via Quick Connect!');
+            setIsUnauthorized(false);
+        } else {
+            toast.error('Quick Connect login is not available on your Seerr server.');
+        }
     };
 
     const clearAllSeasons = () => {
@@ -317,6 +339,9 @@ export default function SeerrRequestDialog({
                                 />
                             </div>
                             <div className="flex justify-end gap-3 mt-2">
+                                <Button type="button" variant="secondary" onClick={handleQuickConnectAuthorize}>
+                                    Quick Connect
+                                </Button>
                                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                                     Cancel
                                 </Button>
@@ -376,18 +401,37 @@ export default function SeerrRequestDialog({
                                                 .filter((s: any) => s.seasonNumber > 0)
                                                 .map((s: any) => {
                                                     const isChecked = selectedSeasons.includes(s.seasonNumber);
+                                                    const seasonStatus = getStatusDetails(seasonStatusMap.get(s.seasonNumber));
+                                                    const locked = isSeasonLocked(s.seasonNumber);
                                                     return (
                                                         <div
                                                             key={s.seasonNumber}
-                                                            className={`flex items-center gap-2.5 p-2 rounded-md border transition-colors cursor-pointer hover:bg-muted/30 select-none ${isChecked ? 'bg-primary/5 border-primary/20' : 'bg-card border-border'}`}
+                                                            className={`flex items-center gap-2.5 p-2 rounded-md border transition-colors select-none ${
+                                                                locked
+                                                                    ? 'opacity-65 cursor-not-allowed bg-muted/40 border-border'
+                                                                    : isChecked
+                                                                      ? 'cursor-pointer hover:bg-muted/30 bg-primary/5 border-primary/20'
+                                                                      : 'cursor-pointer hover:bg-muted/30 bg-card border-border'
+                                                            }`}
                                                             onClick={() => handleSeasonToggle(s.seasonNumber)}
                                                         >
                                                             <Checkbox
-                                                                checked={isChecked}
+                                                                checked={locked || isChecked}
+                                                                disabled={locked}
                                                                 className="pointer-events-none"
                                                             />
-                                                            <span className="text-sm font-medium leading-none flex-1">
-                                                                Season {s.seasonNumber}
+                                                            <span className="text-sm font-medium leading-none flex-1 min-w-0">
+                                                                <span className="flex items-center justify-between gap-1">
+                                                                    <span>Season {s.seasonNumber}</span>
+                                                                    {seasonStatus && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className={`text-[10px] px-1.5 py-0 border ${seasonStatus.color}`}
+                                                                        >
+                                                                            {seasonStatus.text}
+                                                                        </Badge>
+                                                                    )}
+                                                                </span>
                                                                 {s.episodeCount > 0 && (
                                                                     <span className="text-xs text-muted-foreground block mt-0.5">
                                                                         {s.episodeCount} episodes

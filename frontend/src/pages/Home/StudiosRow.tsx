@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 import { useStudiosByItemCount } from '../../hooks/api/useStudiosApi';
 import { getStudioImageUrl } from '@/utils/jellyfinUrls';
+import { withBasePath } from '@/utils/basePath';
 import { cn } from '@/lib/utils';
 
 interface StudiosRowProps {
@@ -144,7 +145,7 @@ export const StudioDisplay = ({
 
                 <video
                     ref={videoRef}
-                    src={`/api/studios/search/video?name=${encodeURIComponent(item.name)}`}
+                    src={withBasePath(`/api/studios/search/video?name=${encodeURIComponent(item.name)}`)}
                     className={cn(
                         "absolute inset-0 w-full h-full object-cover z-30 pointer-events-none transition-all duration-500",
                         isHovered && hasVideo ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"

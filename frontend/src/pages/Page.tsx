@@ -11,6 +11,7 @@ import FullPageError from '@/components/FullPageError';
 import TopBar from '@/components/TopBar';
 import { useConfig } from '@/hooks/api/useConfig';
 import { cn } from '../lib/utils';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface PageProps {
     title?: string;
@@ -43,6 +44,7 @@ const PageContent = ({
     showPlayerBar = true,
 }: PropsWithChildren<PageProps>) => {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { isLoading, isError, data: user } = useCurrentUser();
     const { background } = usePageBackground();
     const [showLoader, setShowLoader] = useState(true);
@@ -92,8 +94,9 @@ const PageContent = ({
                 content={
                     <Button
                         onClick={() => {
-                            logout();
-                            navigate('/login', { replace: true });
+                            logout(queryClient).finally(() => {
+                                navigate('/login', { replace: true });
+                            });
                         }}
                     >
                         Return to login

@@ -1,9 +1,10 @@
 import { usePageBackground } from '@/hooks/usePageBackground';
 import { getBackdropUrl, getLogoUrl } from '@/utils/jellyfinUrls';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
+import { ItemBackdropTrailerControls, ItemBackdropTrailerVideo } from './ItemBackdropTrailer';
 
 interface BaseMediaPageProps {
     itemId: string;
@@ -13,6 +14,7 @@ interface BaseMediaPageProps {
     topPadding?: boolean;
     topPaddingMinHeight?: string;
     logo?: React.ReactNode;
+    enableTrailer?: boolean;
 }
 
 const BaseMediaPage = ({
@@ -23,6 +25,7 @@ const BaseMediaPage = ({
     topPadding = true,
     topPaddingMinHeight = '45dvh',
     logo,
+    enableTrailer = false,
 }: BaseMediaPageProps) => {
     const { setBackground } = usePageBackground();
     const navigate = useNavigate();
@@ -30,11 +33,34 @@ const BaseMediaPage = ({
     const [failedLogo, setFailedLogo] = useState(false);
     const [isBgLoaded, setIsBgLoaded] = useState(false);
     const [prevItemId, setPrevItemId] = useState(itemId);
+    const trailerVideoRef = useRef<HTMLVideoElement | null>(null);
+    const [trailerReady, setTrailerReady] = useState(false);
+    const [trailerMuted, setTrailerMuted] = useState(true);
+    const [trailerFullscreen, setTrailerFullscreen] = useState(false);
 
     if (itemId !== prevItemId) {
         setPrevItemId(itemId);
         setIsBgLoaded(false);
+        setTrailerReady(false);
     }
+
+    useEffect(() => {
+        const handleFullscreenChange = () => {
+            setTrailerFullscreen(document.fullscreenElement === trailerVideoRef.current);
+        };
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    }, []);
+
+    const handleTrailerFullscreenToggle = useCallback(() => {
+        const video = trailerVideoRef.current;
+        if (!video) return;
+        if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+        } else {
+            video.requestFullscreen?.().catch(() => {});
+        }
+    }, []);
 
     useEffect(() => {
         setBackground(
@@ -66,6 +92,14 @@ const BaseMediaPage = ({
             >
                 <ArrowLeft className="w-5 h-5" />
             </Button>
+            {enableTrailer && trailerReady && (
+                <ItemBackdropTrailerControls
+                    muted={trailerMuted}
+                    onMutedChange={setTrailerMuted}
+                    isFullscreen={trailerFullscreen}
+                    onFullscreenToggle={handleTrailerFullscreenToggle}
+                />
+            )}
             <div className="absolute top-0 left-0 h-[75vh] md:h-[85vh] w-full -z-10 overflow-hidden pointer-events-none select-none">
                 {!failedBackdrop && (
                     <div className="relative w-full h-full">
@@ -80,6 +114,16 @@ const BaseMediaPage = ({
                             onLoad={() => setIsBgLoaded(true)}
                             onError={() => setFailedBackdrop(true)}
                         />
+                        {enableTrailer && (
+                            <ItemBackdropTrailerVideo
+                                itemId={itemId}
+                                enabled={enableTrailer}
+                                videoRef={trailerVideoRef}
+                                muted={trailerMuted}
+                                isFullscreen={trailerFullscreen}
+                                onReadyChange={setTrailerReady}
+                            />
+                        )}
                         {/* Left-to-right dark fade to ensure text readability */}
                         <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #000 0%, #000 40%, transparent 100%)' }} />
                         {/* Bottom-to-top fade to background */}

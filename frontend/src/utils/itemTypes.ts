@@ -5,6 +5,7 @@ export const SUPPORTED_LIBRARY_COLLECTION_TYPES: CollectionType[] = [
     'tvshows',
     'boxsets',
     'music',
+    'playlists',
     'musicvideos',
     'homevideos',
 ];
@@ -16,6 +17,7 @@ export const COLLECTION_ITEM_TYPES: Partial<Record<CollectionType, BaseItemKind[
     tvshows: ['Series'],
     boxsets: ['BoxSet'],
     music: ['MusicAlbum'],
+    playlists: ['Playlist'],
     musicvideos: ['MusicVideo'],
     homevideos: ['Video', 'Photo'],
 };

@@ -112,13 +112,23 @@ export const useMediaSession = ({
     }, [isPlaying]);
 
     useEffect(() => {
-        if (!('mediaSession' in navigator)) return;
-        if (!durationTicks) return;
+        if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+        const durationSeconds = durationTicks / TICKS_PER_SECOND;
+        if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
 
-        navigator.mediaSession.setPositionState({
-            duration: durationTicks / TICKS_PER_SECOND,
-            playbackRate: 1,
-            position: currentTimeTicks / TICKS_PER_SECOND,
-        });
+        const rawPositionSeconds = currentTimeTicks / TICKS_PER_SECOND;
+        const positionSeconds = Number.isFinite(rawPositionSeconds)
+            ? Math.min(Math.max(0, rawPositionSeconds), durationSeconds)
+            : 0;
+
+        try {
+            navigator.mediaSession.setPositionState({
+                duration: durationSeconds,
+                playbackRate: 1,
+                position: positionSeconds,
+            });
+        } catch {
+            // Ignore browsers that reject position state updates during track transitions
+        }
     }, [currentTimeTicks, durationTicks]);
 };

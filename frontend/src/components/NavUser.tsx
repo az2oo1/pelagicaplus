@@ -73,21 +73,18 @@ import { useThemes } from '@/hooks/api/themes/useThemes';
 import { useConfig } from '@/hooks/api/useConfig';
 import { getPassword, setPassword } from '@/utils/localstorageCredentials';
 import { Input } from '@/components/ui/input';
-
-const FlagIcon = ({ countryCode }: { countryCode: string }) => {
-    const flagUrl = `https://flagcdn.com/${countryCode.toLowerCase()}.svg`;
-    return (
-        <img src={flagUrl} className="inline h-4 w-6 object-cover" alt={`${countryCode} Flag`} />
-    );
-};
+import { useQueryClient } from '@tanstack/react-query';
+import { FlagIcon } from './FlagIcon';
 
 const AuthorizeQuickConnectDialog = ({
     onAuthorize,
+    onReset,
     isLoading,
     hasSuccess,
     hasError,
 }: {
     onAuthorize: (code: string) => void;
+    onReset: () => void;
     isLoading: boolean;
     hasSuccess: boolean;
     hasError: boolean;
@@ -144,7 +141,13 @@ const AuthorizeQuickConnectDialog = ({
     }, [hasError, code.length]);
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (nextOpen) onReset();
+                setOpen(nextOpen);
+            }}
+        >
             <DialogTrigger asChild>
                 <SidebarMenuButton onClick={(e) => e.stopPropagation()}>
                     <Fingerprint className="text-muted-foreground" />
@@ -272,6 +275,7 @@ const LanguageCombobox = ({
 export function NavUser() {
     const { t } = useTranslation('sidebar');
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { isMobile } = useSidebar();
     const { theme, setTheme } = useTheme();
     const { data: user } = useCurrentUser();
@@ -560,6 +564,11 @@ export function NavUser() {
                         <DropdownMenuSeparator />
                         <AuthorizeQuickConnectDialog
                             onAuthorize={onAuthorizeQuickConnect}
+                            onReset={() => {
+                                setAuthorizeQuickConnectLoading(false);
+                                setQuickConnectSuccess(false);
+                                setQuickConnectError(false);
+                            }}
                             isLoading={authorizeQuickCConnectLoading}
                             hasSuccess={quickConnectSuccess}
                             hasError={quickConnectError}
@@ -578,8 +587,9 @@ export function NavUser() {
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                             onClick={() => {
-                                logout();
-                                navigate('/login', { replace: true });
+                                logout(queryClient).finally(() => {
+                                    navigate('/login', { replace: true });
+                                });
                             }}
                         >
                             <LogOut />

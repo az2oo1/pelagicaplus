@@ -344,6 +344,7 @@ const FindImagePage = ({
                                         src={getTmdbThumbnailUrl(image.Url || '', selectedImageType)}
                                         alt={`Result ${index}`}
                                         className="object-contain w-full my-auto"
+                                        loading="lazy"
                                     />
                                     <div className="bg-secondary w-full flex flex-col justify-center text-center gap-1 p-1">
                                         {image.ProviderName && <p>{image.ProviderName}</p>}
