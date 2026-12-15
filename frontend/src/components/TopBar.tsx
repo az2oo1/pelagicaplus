@@ -13,6 +13,7 @@ import {
     ImagePlus,
     KeyRound,
     Laptop,
+    LayoutDashboard,
     Library,
     LogOut,
     Menu,
@@ -603,6 +604,12 @@ const UserMenu = () => {
                 {isAdmin && (
                     <>
                         <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild>
+                            <Link to="/admin">
+                                <LayoutDashboard className="text-muted-foreground" />
+                                {t('admin_dashboard', 'Admin Dashboard')}
+                            </Link>
+                        </DropdownMenuItem>
                         <DropdownMenuItem asChild>
                             <Link to="/settings">
                                 <Settings className="text-muted-foreground" />

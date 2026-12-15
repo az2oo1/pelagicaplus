@@ -36,6 +36,23 @@ const AllItemsPage = lazy(() => import('./pages/Items/AllItemsPage.tsx'));
 const PhotoViewerPage = lazy(() => import('./pages/PhotoViewer/PhotoViewerPage.tsx'));
 const GenrePage = lazy(() => import('./pages/Genre/GenrePage.tsx'));
 const LiveTVPage = lazy(() => import('./pages/LiveTV/LiveTVPage.tsx'));
+const AdminLayout = lazy(() => import('./pages/Admin/AdminLayout.tsx'));
+const AdminDashboardPage = lazy(() => import('./pages/Admin/AdminDashboardPage.tsx'));
+const AdminActivityPage = lazy(() => import('./pages/Admin/AdminActivityPage.tsx'));
+const AdminDevicesPage = lazy(() => import('./pages/Admin/AdminDevicesPage.tsx'));
+const AdminSessionsPage = lazy(() => import('./pages/Admin/AdminSessionsPage.tsx'));
+const AdminTasksPage = lazy(() => import('./pages/Admin/AdminTasksPage.tsx'));
+const AdminUsersPage = lazy(() => import('./pages/Admin/AdminUsersPage.tsx'));
+const AdminUserPage = lazy(() => import('./pages/Admin/AdminUserPage.tsx'));
+const AdminLibrariesPage = lazy(() => import('./pages/Admin/AdminLibrariesPage.tsx'));
+const AdminLibraryPage = lazy(() => import('./pages/Admin/AdminLibraryPage.tsx'));
+const AdminLibraryDisplayPage = lazy(() => import('./pages/Admin/AdminLibraryDisplayPage.tsx'));
+const AdminLibraryMetadataPage = lazy(() => import('./pages/Admin/AdminLibraryMetadataPage.tsx'));
+const AdminLibraryNfoPage = lazy(() => import('./pages/Admin/AdminLibraryNfoPage.tsx'));
+const AdminPlaybackPage = lazy(() => import('./pages/Admin/AdminPlaybackPage.tsx'));
+const AdminLiveTvPage = lazy(() => import('./pages/Admin/AdminLiveTvPage.tsx'));
+const AdminGeneralPage = lazy(() => import('./pages/Admin/AdminGeneralPage.tsx'));
+const AdminPlaceholderPage = lazy(() => import('./pages/Admin/AdminPlaceholderPage.tsx'));
 
 const PageFallback = () => (
     <div className="min-h-screen bg-background flex items-center justify-center">
@@ -84,6 +101,36 @@ createRoot(document.getElementById('root')!).render(
                                     <Route path="/search" element={<SearchPage />} />
                                     <Route path="/livetv" element={<LiveTVPage />} />
                                     <Route path="/photo/:itemId" element={<PhotoViewerPage />} />
+                                    <Route path="/admin" element={<AdminLayout />}>
+                                        <Route index element={<AdminDashboardPage />} />
+                                        <Route path="activity" element={<AdminActivityPage />} />
+                                        <Route path="sessions" element={<AdminSessionsPage />} />
+                                        <Route path="devices" element={<AdminDevicesPage />} />
+                                        <Route path="tasks" element={<AdminTasksPage />} />
+                                        <Route path="general" element={<AdminGeneralPage />} />
+                                        <Route path="users" element={<AdminUsersPage />} />
+                                        <Route path="users/:userId" element={<AdminUserPage />} />
+                                        <Route path="libraries" element={<AdminLibrariesPage />} />
+                                        <Route
+                                            path="libraries/display"
+                                            element={<AdminLibraryDisplayPage />}
+                                        />
+                                        <Route
+                                            path="libraries/metadata"
+                                            element={<AdminLibraryMetadataPage />}
+                                        />
+                                        <Route
+                                            path="libraries/nfo"
+                                            element={<AdminLibraryNfoPage />}
+                                        />
+                                        <Route
+                                            path="libraries/:libraryId"
+                                            element={<AdminLibraryPage />}
+                                        />
+                                        <Route path="playback" element={<AdminPlaybackPage />} />
+                                        <Route path="livetv" element={<AdminLiveTvPage />} />
+                                        <Route path="*" element={<AdminPlaceholderPage />} />
+                                    </Route>
                                     <Route path="*" element={<NotFoundPage />} />
                                 </Routes>
                             </Suspense>

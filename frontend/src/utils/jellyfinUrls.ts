@@ -25,7 +25,7 @@ export interface ItemImageOptions {
     index?: number;
     size?: ImageSize;
     quality?: number;
-    tag?: string;
+    tag?: string | null;
     fallback?: string;
 }
 
@@ -68,7 +68,12 @@ function buildItemImageUrl(
     }
 }
 
-export function getBackdropUrl(itemId: string, size?: ImageSize, tag?: string, quality?: number) {
+export function getBackdropUrl(
+    itemId: string,
+    size?: ImageSize,
+    tag?: string | null,
+    quality?: number
+) {
     return buildItemImageUrl(itemId, 'Backdrop', {
         index: 0,
         size,
@@ -78,11 +83,21 @@ export function getBackdropUrl(itemId: string, size?: ImageSize, tag?: string, q
     });
 }
 
-export function getLogoUrl(itemId: string, size?: ImageSize, tag?: string, quality?: number) {
+export function getLogoUrl(
+    itemId: string,
+    size?: ImageSize,
+    tag?: string | null,
+    quality?: number
+) {
     return buildItemImageUrl(itemId, 'Logo', { size, tag, quality });
 }
 
-export function getThumbUrl(itemId: string, size?: ImageSize, tag?: string, quality?: number) {
+export function getThumbUrl(
+    itemId: string,
+    size?: ImageSize,
+    tag?: string | null,
+    quality?: number
+) {
     return buildItemImageUrl(itemId, 'Thumb', {
         size,
         tag,
@@ -94,7 +109,7 @@ export function getThumbUrl(itemId: string, size?: ImageSize, tag?: string, qual
 export function getPrimaryImageUrl(
     itemId: string,
     size?: ImageSize,
-    tag?: string,
+    tag?: string | null,
     quality?: number
 ) {
     return buildItemImageUrl(itemId, 'Primary', {
@@ -111,7 +126,7 @@ export function getItemImageUrl(
     imageType: string,
     index: number,
     size?: ImageSize,
-    tag?: string,
+    tag?: string | null,
     quality?: number
 ) {
     return buildItemImageUrl(itemId, imageType, { index, size, tag, quality });
